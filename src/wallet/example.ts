@@ -1,6 +1,7 @@
 import { type Address, type Hash, isAddressEqual, keccak256, parseUnits, stringToHex, UserRejectedRequestError } from "viem";
 import type { SavedAddress } from "./address";
 import type { TransferFacts } from "./check";
+import type { HistoryPage, Transfer } from "./history";
 import { coinOf, type NetworkId } from "./networks";
 import type { Wallet } from "./source";
 import { createStore, type Store } from "./store";
@@ -45,7 +46,7 @@ const token = (
   decimals: number,
   balance: string,
   price: number | null,
-): Token => ({ chainId, address, symbol, name, decimals, balance: parseUnits(balance, decimals), price });
+): Token => ({ chainId, address, symbol, name, decimals, balance: parseUnits(balance, decimals), price, logo: null });
 
 const ETH_BASE = token(8453, null, "ETH", "Ether", 18, "0.0312", 3330);
 const USDC_BASE = token(8453, "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", "USDC", "USD Coin", 6, "1250", 1);
@@ -59,18 +60,33 @@ const HOLDINGS: readonly Token[] = [
   ARB,
   ETH_BASE,
   TOLL_BASE,
+  token(10, null, "ETH", "Ether", 18, "0.0000021", 3330),
+  token(137, null, "POL", "POL", 18, "0.0118", 0.38),
   token(8453, "0x2a7e1337592Eb2baA68b182062416A5d8343a9BE", "USDC", "USD Coin", 6, "90000", null),
   token(8453, "0x5560dDd04bE78E15223C9cD19a129e942A5d9dE1", "FREE", "Claim your reward", 18, "1", null),
 ];
 
 /** Transfers worth trying, in the order of the menu. */
 export const exampleCases = [
-  { name: "All is well", token: tokenKey(USDC_BASE), amount: "250", to: MAI },
-  { name: "An address that only looks like Mai’s", token: tokenKey(USDC_BASE), amount: "250", to: NOT_MAI },
-  { name: "A token that keeps a cut", token: tokenKey(TOLL_BASE), amount: "100", to: DAD },
-  { name: "A contract that refuses ETH", token: tokenKey(ETH_BASE), amount: "0.01", to: STUBBORN_CONTRACT },
-  { name: "No ETH to pay the fee", token: tokenKey(ARB), amount: "50", to: EXCHANGE },
+  { name: "All is well", level: null, token: tokenKey(USDC_BASE), amount: "250", to: MAI },
+  { name: "An address that only looks like Mai’s", level: "confirm", token: tokenKey(USDC_BASE), amount: "250", to: NOT_MAI },
+  { name: "A token that keeps a cut", level: "confirm", token: tokenKey(TOLL_BASE), amount: "100", to: DAD },
+  { name: "A contract that refuses ETH", level: "stop", token: tokenKey(ETH_BASE), amount: "0.01", to: STUBBORN_CONTRACT },
+  { name: "No ETH to pay the fee", level: "stop", token: tokenKey(ARB), amount: "50", to: EXCHANGE },
 ] as const;
+
+const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
+
+/** What came and went before today. The newest one is what a scammer put there. */
+const PAST: readonly (Pick<Transfer, "from" | "to" | "token"> & { ago: number; amount: string })[] = [
+  { ago: 95 * MINUTE, from: NOT_MAI, to: OWNER, token: USDC_BASE, amount: "0.01" },
+  { ago: 1 * DAY + 130 * MINUTE, from: OWNER, to: MAI, token: USDC_BASE, amount: "75" },
+  { ago: 3 * DAY + 40 * MINUTE, from: EXCHANGE, to: OWNER, token: USDC_BASE, amount: "1324.99" },
+  { ago: 6 * DAY + 300 * MINUTE, from: OWNER, to: DAD, token: ETH_BASE, amount: "0.05" },
+  { ago: 12 * DAY, from: EXCHANGE, to: OWNER, token: ARB, amount: "320.75" },
+  { ago: 31 * DAY + 200 * MINUTE, from: DAD, to: OWNER, token: HOLDINGS[0], amount: "0.8421" },
+];
 
 const FEES: Partial<Record<NetworkId, string>> = { 1: "0.000093", 8453: "0.0000021", 42161: "0.0000034" };
 const TOLL_PERCENT = 5n;
@@ -113,6 +129,27 @@ export function createExampleWallet(landingDelay = 2_500): ExampleWallet {
     };
   };
 
+  // The page is drawn on the server first, and has to come out the same in the browser.
+  const now = Math.floor(Date.now() / MINUTE) * MINUTE;
+  const history = (): HistoryPage => ({
+    transfers: PAST.map(({ ago, amount, token, ...sides }, index) => {
+      const hash = keccak256(stringToHex(`example history ${index}`));
+      const { chainId, address, symbol, decimals, logo } = token;
+      return {
+        ...sides,
+        id: hash,
+        hash,
+        status: "confirmed",
+        at: now - ago,
+        amount: parseUnits(amount, decimals),
+        token: { chainId, address, symbol, decimals, logo },
+      };
+    }),
+    completeSince: 0,
+    next: null,
+    unavailable: [],
+  });
+
   const deliver = (draft: TransferDraft) => {
     const { sender, recipient } = facts(draft);
     owned.set(tokenKey(draft.token), sender.after);
@@ -123,8 +160,9 @@ export function createExampleWallet(landingDelay = 2_500): ExampleWallet {
     kind: "example",
     name: "Example wallet",
     address: OWNER,
-    ready: { tokens, facts },
+    ready: { tokens, facts, history },
     readTokens: async () => tokens(),
+    readHistory: async () => history(),
     readFacts: async (draft) => facts(draft),
     async readSpendable(held) {
       if (held.address !== null) return held.balance;

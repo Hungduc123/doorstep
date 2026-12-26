@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import type { Address } from "viem";
-import { BARE_TILE, COIN_TILE, type Tile as TileDrawing, tileFor, tileSvg } from "@/wallet/tile";
+import { BARE_TILE, type Tile as TileDrawing, tileFor, tileSvg } from "@/wallet/tile";
 import styles from "./tile.module.css";
 
 /** Custom properties that a floor hands to everything standing on it. */
@@ -13,7 +13,6 @@ const lookOf = (tile: TileDrawing): Look => ({
 });
 
 const looks = new Map<Address, Look>();
-const coinLook = lookOf(COIN_TILE);
 
 /** For a place that has no address yet. */
 export const bareLook = lookOf(BARE_TILE);
@@ -27,7 +26,7 @@ export function lookFor(address: Address): Look {
 }
 
 /** One tile. It repeats what the text next to it says, so screen readers skip it. */
-export function Tile({ address, size = "medium" }: { address: Address | null; size?: "small" | "medium" | "large" }) {
-  const { "--tile-image": image } = address ? lookFor(address) : coinLook;
+export function Tile({ address, size = "medium" }: { address: Address; size?: "tiny" | "small" | "medium" | "large" }) {
+  const { "--tile-image": image } = lookFor(address);
   return <span className={styles.tile} data-size={size} style={{ "--tile-image": image } as CSSProperties} aria-hidden="true" />;
 }

@@ -50,7 +50,7 @@ const token = (address: Address | null, decimals = 6): Token => ({
   name: "Test",
   decimals,
   balance: 0n,
-  price: null,
+  price: null, logo: null,
 });
 const draft = (address: Address | null, amount: bigint, to: Address = bob): TransferDraft => ({
   from: alice,

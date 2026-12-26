@@ -8,7 +8,7 @@ const draft: TransferDraft = {
   from: "0x82c42AAf30665C64470129f8c6b2e90E52E4a603",
   to: "0x9f91DA9b434813122606F5E8961296a80622dA61",
   amount: 1n,
-  token: { chainId: 8453, address: null, symbol: "ETH", name: "Ether", decimals: 18, balance: 1n, price: null },
+  token: { chainId: 8453, address: null, symbol: "ETH", name: "Ether", decimals: 18, balance: 1n, price: null, logo: null },
 };
 
 /** Answers with fixed prices: 10 gwei for the block, 1 for the tip, and a data fee of 5,000 gwei. */

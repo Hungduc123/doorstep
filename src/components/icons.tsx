@@ -66,3 +66,21 @@ export const NoteIcon = () => (
     <path d="M10 9v5.2M10 5.6v1.8" />
   </Icon>
 );
+
+export const BackIcon = () => (
+  <Icon>
+    <path d="m12.5 4-6 6 6 6" />
+  </Icon>
+);
+
+export const PencilIcon = () => (
+  <Icon>
+    <path d="M3.5 16.5v-3.8l9.7-9.7 3.8 3.8-9.7 9.7zM10.8 5.4l3.8 3.8" />
+  </Icon>
+);
+
+export const PlusIcon = () => (
+  <Icon>
+    <path d="M10 3.5v13M3.5 10h13" />
+  </Icon>
+);

@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
-import { type Address, createTestClient, type Hash, http, numberToHex, publicActions, walletActions } from "viem";
+import { type Address, createTestClient, type Hash, type Hex, hexToString, http, numberToHex, publicActions, walletActions } from "viem";
+import type { PrivateKeyAccount } from "viem/accounts";
 import { baseSepolia } from "viem/chains";
 import { CHAIN_PORT } from "./world";
 
@@ -23,15 +24,21 @@ export class TestWallet {
   readonly requests: Request[] = [];
   /** What the person does with the next transaction. */
   answer: "approve" | "decline" | (() => Promise<void>) = "approve";
+  /** What the person does when the site asks to sign in. */
+  signIn: "approve" | "decline" = "approve";
   #connected = false;
 
   private constructor(
     private readonly page: Page,
-    public account: Address,
+    public owner: PrivateKeyAccount,
     public chainId: number,
   ) {}
 
-  static async install(page: Page, account: Address, chainId: number = baseSepolia.id): Promise<TestWallet> {
+  get account(): Address {
+    return this.owner.address;
+  }
+
+  static async install(page: Page, account: PrivateKeyAccount, chainId: number = baseSepolia.id): Promise<TestWallet> {
     const wallet = new TestWallet(page, account, chainId);
     await page.exposeFunction("testWallet", async (request: Request) => {
       wallet.requests.push(request);
@@ -67,6 +74,10 @@ export class TestWallet {
         this.chainId = Number((params[0] as { chainId: string }).chainId);
         await this.emit("chainChanged", numberToHex(this.chainId));
         return null;
+      case "personal_sign": {
+        if (this.signIn === "decline") throw Object.assign(new Error("User rejected the request."), { code: 4001 });
+        return this.owner.signMessage({ message: hexToString(params[0] as Hex) });
+      }
       case "eth_sendTransaction": {
         if (this.answer === "decline") throw Object.assign(new Error("User rejected the request."), { code: 4001 });
         if (typeof this.answer === "function") await this.answer();
@@ -77,9 +88,14 @@ export class TestWallet {
     }
   }
 
-  async use(account: Address) {
-    this.account = account;
-    await this.emit("accountsChanged", [account]);
+  /** Forgets the site, like a wallet that is locked or removed. */
+  lock() {
+    this.#connected = false;
+  }
+
+  async use(owner: PrivateKeyAccount) {
+    this.owner = owner;
+    await this.emit("accountsChanged", [owner.address]);
   }
 
   emit(event: string, value: unknown) {

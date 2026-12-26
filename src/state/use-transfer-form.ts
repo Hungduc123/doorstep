@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
-import { type AddressReading, findKnown, type KnownAddress, readAddress } from "@/wallet/address";
+import { findKnown, type KnownAddress, type SavedAddress } from "@/wallet/address";
 import { type AmountReading, formatAmount, readAmount } from "@/wallet/amount";
 import { exampleCases } from "@/wallet/example";
 import { canSendOn } from "@/wallet/networks";
-import { type Token, tokenKey } from "@/wallet/token";
+import { type RecipientReading, readRecipient } from "@/wallet/people";
+import { type ArrangedTokens, type Token, tokenKey } from "@/wallet/token";
 import type { TransferDraft } from "@/wallet/transfer";
-import type { Session } from "./use-session";
+import type { OpenWallet } from "./open-wallet";
 
 export type Fields = { token: string | null; amount: string; to: string; saveAs: string };
 
@@ -14,19 +15,27 @@ const FIRST_EXAMPLE: Fields = { ...exampleCases[0], saveAs: "" };
 
 export type TransferForm = ReturnType<typeof useTransferForm>;
 
+type Around = {
+  tokens: readonly Token[];
+  /** What the list on the left shows, in the same order. */
+  listed: Pick<ArrangedTokens, "priced" | "test">;
+  saved: readonly SavedAddress[];
+  known: readonly KnownAddress[];
+};
+
 /** What the person has filled in, and what it means. */
-export function useTransferForm({ wallet, example }: Session, tokens: readonly Token[], known: readonly KnownAddress[]) {
+export function useTransferForm({ wallet, example }: OpenWallet, { tokens, listed, saved, known }: Around) {
   const [fields, setFields] = useState(example ? FIRST_EXAMPLE : EMPTY);
   const [touched, setTouched] = useState(false);
 
   // The example cannot reach a network, so all of its tokens can be "sent".
-  const sendable = useMemo(
-    () => (example ? tokens : tokens.filter((token) => canSendOn(token.chainId))),
-    [example, tokens],
-  );
-  const token = sendable.find((candidate) => tokenKey(candidate) === fields.token) ?? sendable[0] ?? null;
+  const canSend = (candidate: Token) => example !== null || canSendOn(candidate.chainId);
+  // Until somebody picks one, the first in the list that can be sent.
+  const inOrder = [...listed.priced, ...listed.test];
+  const firstToSend = inOrder.find(canSend) ?? null;
+  const token = tokens.find((candidate) => tokenKey(candidate) === fields.token) ?? firstToSend ?? inOrder[0] ?? null;
   const amount = readAmount(fields.amount, token?.decimals ?? 18);
-  const to = readAddress(fields.to);
+  const to = readRecipient(fields.to, saved);
 
   const amountProblem = token && explainAmount(amount, token);
   const toProblem = explainAddress(to);
@@ -50,8 +59,10 @@ export function useTransferForm({ wallet, example }: Session, tokens: readonly T
       setTouched(true);
       setFields((current) => ({ ...EMPTY, token: current.token }));
     },
-    sendable,
     token,
+    /** False if this copy of the app does not send on the token's network. */
+    isOpen: token !== null && canSend(token),
+    firstToSend,
     recipient,
     recipientName: recipient ? findKnown(recipient, known)?.name : undefined,
     amountProblem,
@@ -79,13 +90,15 @@ function explainAmount(reading: AmountReading, token: Token): string | null {
   }
 }
 
-function explainAddress(reading: AddressReading): string | null {
+function explainAddress(reading: RecipientReading): string | null {
   if (reading.ok) return null;
   switch (reading.problem) {
     case "empty":
-      return "Enter an address or pick a saved one.";
+      return "Enter an address, or the name of somebody you saved.";
+    case "no-such-name":
+      return "You have not saved anybody with this name. Enter their address.";
     case "name":
-      return "Names do not work here yet. Enter the address itself.";
+      return "Names like this do not work here yet. Enter the address itself.";
     case "not-an-address":
       return "An address starts with 0x, followed by digits and the letters a to f.";
     case "length":

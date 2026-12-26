@@ -1,43 +1,49 @@
-import type { Address, PublicClient } from "viem";
+import type { Address } from "viem";
 import type { Config } from "wagmi";
-import { getConnection, getPublicClient, sendTransaction, switchChain } from "wagmi/actions";
+import { getConnection, sendTransaction, switchChain } from "wagmi/actions";
 import { readFacts } from "./facts";
 import { transferFee } from "./fee";
-import type { NetworkId } from "./networks";
+import { historyFromJson, type HistoryPageJson } from "./history";
+import { readerFor } from "./reader";
 import type { Wallet } from "./source";
 import { fromJson, type TokenListJson } from "./token";
 import { findNonce, waitForLanding } from "./track";
 import { toRequest } from "./transfer";
 
-/** The token list could not be read. `problem` is one of the names in server/guard.ts. */
-export class TokensError extends Error {
+/** The server could not answer. `problem` is one of the names that it gives in its API routes. */
+export class ReadError extends Error {
   constructor(readonly problem: string) {
     super(problem);
   }
 }
 
-export function connectedWallet(config: Config, address: Address, name: string): Wallet {
-  const clientFor = (chainId: NetworkId) => getPublicClient(config, { chainId }) as PublicClient;
+async function read<T>(path: string, query: Record<string, string>, signal: AbortSignal): Promise<T> {
+  const response = await fetch(`${path}?${new URLSearchParams(query)}`, { signal }).catch((error: unknown) => {
+    throw signal.aborted ? error : new ReadError("offline");
+  });
+  const body = (await response.json().catch(() => ({}))) as T & { problem?: string };
+  if (!response.ok) throw new ReadError(body.problem ?? "unreachable");
+  return body;
+}
 
+export function connectedWallet(config: Config, address: Address, name: string): Wallet {
   return {
     kind: "connected",
     name,
     address,
 
-    async readTokens(signal) {
-      const response = await fetch(`/api/tokens?address=${address}`, { signal }).catch((error: unknown) => {
-        throw signal.aborted ? error : new TokensError("offline");
-      });
-      const body = (await response.json().catch(() => ({}))) as TokenListJson & { problem?: string };
-      if (!response.ok) throw new TokensError(body.problem ?? "unreachable");
-      return fromJson(body);
-    },
+    readTokens: async (signal) => fromJson(await read<TokenListJson>("/api/tokens", { address }, signal)),
 
-    readFacts: (draft) => readFacts(clientFor(draft.token.chainId), draft),
+    readHistory: async (after, signal) =>
+      historyFromJson(
+        await read<HistoryPageJson>("/api/history", { address, ...(after ? { after } : {}) }, signal),
+      ),
+
+    readFacts: (draft) => readFacts(readerFor(draft.token.chainId), draft),
 
     async readSpendable(token) {
       if (token.address !== null) return token.balance;
-      const client = clientFor(token.chainId);
+      const client = readerFor(token.chainId);
       const [balance, fee] = await Promise.all([
         client.getBalance({ address }),
         transferFee(client, { from: address, to: address, token, amount: 1n }, 21_000n),
@@ -55,7 +61,7 @@ export function connectedWallet(config: Config, address: Address, name: string):
       sendTransaction(config, { account: address, chainId: draft.token.chainId, ...toRequest(draft) }),
 
     waitForLanding(chainId, sent, { signal, onNonce }) {
-      const client = clientFor(chainId);
+      const client = readerFor(chainId);
       if (sent.nonce === undefined) {
         void findNonce(client, sent.hash, signal).then((nonce) => nonce !== undefined && onNonce(nonce));
       }

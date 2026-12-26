@@ -1,0 +1,84 @@
+.rows {
+  border-top: 1px solid var(--line);
+}
+
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+}
+
+.pick {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding-block: 13px;
+  text-align: left;
+}
+
+/* The colour reaches a little past the text, so the text stays in line with the heading. */
+.row::before {
+  content: "";
+  position: absolute;
+  inset: -1px -12px;
+}
+
+.row:hover::before {
+  background: var(--wash);
+}
+
+.row[data-picked] {
+  --ink: var(--their-ink);
+  --soft: color-mix(in oklab, var(--their-ink) 80%, var(--their-wall));
+  color: var(--ink);
+}
+
+.row[data-picked]::before {
+  background: var(--their-wall);
+}
+
+.pick:focus-visible {
+  outline-offset: -1px;
+}
+
+@media (min-width: 1120px) {
+  .row[data-picked]::before {
+    right: calc(-1 * var(--tile));
+  }
+}
+
+.blank {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  height: 73px;
+  border-bottom: 1px solid var(--line);
+  animation: wait 1.2s steps(2) infinite;
+}
+
+.blank span {
+  width: 45%;
+  height: 16px;
+  background: var(--line);
+}
+
+.blank span:first-child {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+
+@keyframes wait {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blank {
+    animation: none;
+  }
+}

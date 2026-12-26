@@ -1,0 +1,33 @@
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-weight: 600;
+}
+
+/* Two tiles in a frame. The dark one moves. */
+.switch input {
+  flex: none;
+  appearance: none;
+  width: 44px;
+  height: 26px;
+  margin: 0;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--corner);
+  background: linear-gradient(var(--ink) 0 0) 3px 50% / 17px 17px no-repeat;
+  cursor: pointer;
+  transition: background-position 140ms ease-out;
+}
+
+.switch input:checked {
+  background-color: var(--ink);
+  background-image: linear-gradient(#fff 0 0);
+  background-position: 21px 50%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switch input {
+    transition: none;
+  }
+}

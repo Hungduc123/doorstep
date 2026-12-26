@@ -1,0 +1,52 @@
+/* Tokens are round and networks are square, like the tiles. */
+.mark {
+  --size: 40px;
+  --badge: 18px;
+  --out: 5px;
+  --gap: 2px;
+  position: relative;
+  flex: none;
+  display: inline-block;
+  width: var(--size);
+  height: var(--size);
+}
+
+.mark[data-size="small"] {
+  --size: 28px;
+  --badge: 14px;
+  --out: 4px;
+}
+
+/* The corner is cut out of the logo, so the gap around the network shows whatever is behind it. */
+.logo {
+  --cut-out: calc(var(--badge) - var(--out) + var(--gap));
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  mask:
+    linear-gradient(#000 0 0) 100% 100% / var(--cut-out) var(--cut-out) no-repeat,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+
+.letter {
+  background: color-mix(in oklab, currentColor 18%, transparent);
+  font: 700 calc(var(--size) * 0.45) / 1 var(--sign);
+}
+
+.network {
+  position: absolute;
+  right: calc(-1 * var(--out));
+  bottom: calc(-1 * var(--out));
+  width: var(--badge);
+  height: var(--badge);
+  border-radius: var(--corner);
+}
+
+/* A test network has the icon of the real one, in pale colours. */
+.network[data-test] {
+  opacity: 0.55;
+}

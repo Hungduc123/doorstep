@@ -1,0 +1,94 @@
+.dropdown {
+  position: relative;
+  min-width: 0;
+}
+
+.button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px 8px 14px;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--corner);
+  background: var(--sheet);
+  font-weight: 600;
+  text-align: left;
+}
+
+.button > svg:last-child {
+  flex: none;
+  transition: rotate 140ms ease-out;
+}
+
+.button[aria-expanded="true"] > svg:last-child {
+  rotate: 180deg;
+}
+
+.value {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.list {
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + 4px);
+  right: 0;
+  left: 0;
+  max-height: min(26rem, 60dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--corner);
+  background: var(--sheet);
+  animation: unfold 140ms ease-out;
+}
+
+@keyframes unfold {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 10px 14px;
+  cursor: pointer;
+}
+
+.choice + .choice {
+  border-top: 1px solid var(--line);
+}
+
+/* The one you point at becomes a small enamel sign, like the name plates on the floor. */
+.choice[data-active] {
+  --soft: color-mix(in oklab, #fff 84%, var(--ink));
+  border-color: transparent;
+  background: var(--ink);
+  color: #fff;
+  outline: 1.5px solid #fff;
+  outline-offset: -5px;
+}
+
+.choice[aria-selected="true"] {
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .list {
+    animation: none;
+  }
+
+  .button > svg:last-child {
+    transition: none;
+  }
+}

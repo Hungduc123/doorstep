@@ -5,15 +5,27 @@
   min-width: 0;
 }
 
-.cases select {
-  width: 100%;
-  min-height: 44px;
-  padding: 0 36px 0 12px;
+.cases > div {
+  flex: 1;
+  width: 290px;
+}
+
+.case {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.case svg {
+  flex: none;
+}
+
+/* One line while it is closed. The open list has room for all of it. */
+.cases button .case > span {
   overflow: hidden;
-  border: 1.5px solid var(--ink);
-  border-radius: var(--corner);
-  font-weight: 600;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .wallet {
@@ -27,4 +39,10 @@
   display: grid;
   grid-template-columns: 2fr 1fr;
   gap: 10px;
+}
+
+@media (max-width: 559px) {
+  .cases {
+    width: 100%;
+  }
 }

@@ -1,30 +1,21 @@
-import { useEffect, useRef, useState } from "react";
-import { type Address, formatUnits } from "viem";
-import { useStore } from "@/state/use-store";
-import type { Session } from "@/state/use-session";
-import type { Fields, TransferForm } from "@/state/use-transfer-form";
-import { formatAmount } from "@/wallet/amount";
-import { networkById } from "@/wallet/networks";
-import type { Wallet } from "@/wallet/source";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { formatUnits } from "viem";
+import { useHouse } from "@/state/use-house";
+import type { Fields } from "@/state/use-transfer-form";
+import { findPeople, MAX_NAME, readName, recentPeople } from "@/wallet/people";
 import { type Token, tokenKey } from "@/wallet/token";
 import styles from "./fields.module.css";
-import { ChevronIcon } from "./icons";
+import { PersonLine } from "./person-line";
 import { Tile } from "./tile";
 
-type AmountProps = {
-  wallet: Wallet;
-  token: Token;
-  sendable: readonly Token[];
-  value: string;
-  problem: string | null;
-  attempted: boolean;
-  onChange(next: Partial<Fields>): void;
-};
+type Change = (next: Partial<Fields>) => void;
 
-export function AmountField({ wallet, token, sendable, value, problem, attempted, onChange }: AmountProps) {
+export function AmountField({ token, attempted, onChange }: { token: Token; attempted: boolean; onChange: Change }) {
+  const { open, form } = useHouse();
+  const { fields, amountProblem: problem } = form;
   const [left, setLeft] = useState(false);
   const [filling, setFilling] = useState(false);
-  const visible = problem !== null && (attempted || (left && value !== ""));
+  const visible = problem !== null && (attempted || (left && fields.amount !== ""));
 
   const shownToken = useRef(token);
   useEffect(() => {
@@ -34,7 +25,7 @@ export function AmountField({ wallet, token, sendable, value, problem, attempted
   const fillAll = async () => {
     setFilling(true);
     try {
-      const amount = formatUnits(await wallet.readSpendable(token), token.decimals);
+      const amount = formatUnits(await open.wallet.readSpendable(token), token.decimals);
       // The person can pick another token before the answer is there.
       if (tokenKey(shownToken.current) === tokenKey(token)) onChange({ amount });
     } catch {
@@ -55,116 +46,158 @@ export function AmountField({ wallet, token, sendable, value, problem, attempted
           inputMode="decimal"
           autoComplete="off"
           placeholder="0"
-          value={value}
+          value={fields.amount}
           aria-invalid={visible}
-          aria-describedby="amount-help"
+          aria-describedby={visible ? "amount-help" : undefined}
           onChange={(event) => onChange({ amount: event.target.value })}
           onBlur={() => setLeft(true)}
         />
-        <div className={`select ${styles.token}`}>
-          <Tile address={token.address} size="small" />
-          <select
-            aria-label="Token"
-            value={tokenKey(token)}
-            onChange={(event) => onChange({ token: event.target.value, amount: "" })}
-          >
-            {sendable.map((option) => (
-              <option key={tokenKey(option)} value={tokenKey(option)}>
-                {option.symbol} on {networkById(option.chainId).name}
-              </option>
-            ))}
-          </select>
-          <ChevronIcon />
-        </div>
-      </div>
-      <div className={styles.help}>
-        <p id="amount-help" role={visible ? "alert" : undefined} data-wrong={visible || undefined}>
-          {visible ? problem : `You have ${formatAmount(token.balance, token.decimals)} ${token.symbol}`}
-        </p>
-        <button type="button" className="button-text" onClick={fillAll} disabled={filling}>
+        <button type="button" className={styles.all} onClick={fillAll} disabled={filling}>
           Use all
         </button>
       </div>
+      {visible && (
+        <p id="amount-help" className={styles.help} role="alert">
+          {problem}
+        </p>
+      )}
     </div>
   );
 }
 
-type AddressProps = {
-  session: Session;
-  form: TransferForm;
-  attempted: boolean;
-  onForget(address: Address): void;
-};
+const RECENT = 4;
+const MAX_FOUND = 6;
 
-export function AddressField({ session, form, attempted, onForget }: AddressProps) {
+/**
+ * Takes an address, or the name of somebody who is saved. Only the last few
+ * people are always in view. With hundreds of them, typing two letters is faster
+ * than looking, and the whole list is in the room called People.
+ */
+export function RecipientField({ attempted, onChange }: { attempted: boolean; onChange: Change }) {
+  const { saved, sentHere, form, goTo } = useHouse();
+  const { fields, recipient, recipientName, toProblem } = form;
   const [left, setLeft] = useState(false);
-  const saved = useStore(session.addresses);
-  const { fields, recipient, recipientName, toProblem, change } = form;
-  const visible = toProblem !== null && (attempted || ((left || fields.to.trim().length >= 42) && fields.to !== ""));
-  const isSaved = saved.some((entry) => entry.address === recipient);
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+
+  const isName = fields.to !== "" && !/^0/.test(fields.to);
+  const found = open && isName ? findPeople(saved, fields.to).slice(0, MAX_FOUND) : [];
+  const isOpen = found.length > 0;
+  const visible = toProblem !== null && !isOpen && (attempted || ((left || fields.to.trim().length >= 42) && fields.to !== ""));
+  const recent = recentPeople(saved, sentHere, RECENT);
+
+  const choose = (index: number) => {
+    setOpen(false);
+    onChange({ to: found[index].address, saveAs: "" });
+    document.getElementById("amount")?.focus();
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (isOpen && event.key === "ArrowDown") setActive((active + 1) % found.length);
+    else if (isOpen && event.key === "ArrowUp") setActive((active + found.length - 1) % found.length);
+    else if (isOpen && event.key === "Escape") setOpen(false);
+    else if (event.key === "Enter") {
+      if (isOpen) choose(Math.min(active, found.length - 1));
+      else event.currentTarget.form?.requestSubmit();
+    } else return;
+    event.preventDefault();
+  };
 
   return (
     <div className={styles.field}>
       <label htmlFor="to">To</label>
-      {/* Two lines on a phone, so the whole address is always visible. */}
-      <textarea
-        id="to"
-        name="to"
-        className={`${styles.box} ${styles.address}`}
-        rows={1}
-        placeholder="0x…"
-        autoComplete="off"
-        autoCapitalize="off"
-        autoCorrect="off"
-        spellCheck={false}
-        translate="no"
-        value={fields.to}
-        data-wrong={visible || undefined}
-        aria-invalid={visible}
-        aria-describedby={visible ? "to-help" : undefined}
-        onChange={(event) => change({ to: event.target.value.replace(/\s+/g, "") })}
-        onKeyDown={(event) => {
-          if (event.key !== "Enter") return;
-          event.preventDefault();
-          event.currentTarget.form?.requestSubmit();
-        }}
-        onBlur={() => setLeft(true)}
-      />
+      <div className={styles.search}>
+        {/* Two lines on a phone, so the whole address is always visible. */}
+        <textarea
+          id="to"
+          name="to"
+          className={`${styles.box} ${styles.to}`}
+          data-address={!isName || undefined}
+          rows={1}
+          placeholder={saved.length > 0 ? "0x… or a name" : "0x…"}
+          autoComplete="off"
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
+          translate="no"
+          value={fields.to}
+          data-wrong={visible || undefined}
+          aria-invalid={visible}
+          aria-autocomplete="list"
+          aria-haspopup="listbox"
+          aria-controls="to-list"
+          aria-activedescendant={isOpen ? `to-${active}` : undefined}
+          aria-describedby={visible ? "to-help" : undefined}
+          onChange={({ target }) => {
+            // An address can come with spaces and line breaks in it. A name keeps its spaces.
+            const text = target.value.replace(/\n/g, "");
+            onChange({ to: /^\s*0/.test(text) ? text.replace(/\s+/g, "") : text });
+            setOpen(true);
+            setActive(0);
+          }}
+          onKeyDown={onKeyDown}
+          onBlur={() => {
+            setLeft(true);
+            setOpen(false);
+          }}
+        />
+        {isOpen && (
+          <ul id="to-list" role="listbox" aria-label="Saved people" className={styles.found} onMouseDown={(event) => event.preventDefault()}>
+            {found.map((person, index) => (
+              <li
+                key={person.address}
+                id={`to-${index}`}
+                role="option"
+                aria-selected={index === active}
+                onPointerMove={() => setActive(index)}
+                onClick={() => choose(index)}
+              >
+                <PersonLine {...person} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
       {visible && (
-        <p id="to-help" className={styles.help} role="alert" data-wrong>
+        <p id="to-help" className={styles.help} role="alert">
           {toProblem}
         </p>
       )}
 
-      {saved.length > 0 && (
-        <ul className={styles.saved} aria-label="Saved addresses">
-          {saved.map(({ name, address }) => (
-            <li key={address}>
-              <button type="button" aria-pressed={address === recipient} onClick={() => change({ to: address, saveAs: "" })}>
-                <Tile address={address} />
-                <span translate="no">{name}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+      {recent.length > 0 && (
+        <div className={styles.recent}>
+          <ul aria-label="Recent people">
+            {recent.map(({ name, address }) => (
+              <li key={address}>
+                <button type="button" aria-pressed={address === recipient} onClick={() => onChange({ to: address, saveAs: "" })}>
+                  <Tile address={address} size="small" />
+                  <span translate="no">{name}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {saved.length > recent.length && (
+            <button type="button" className="button-text" onClick={() => goTo("people")}>
+              All {saved.length}
+            </button>
+          )}
+        </div>
       )}
 
-      {recipient && isSaved && !session.example && (
-        <button type="button" className="button-text" onClick={() => onForget(recipient)}>
-          Forget {recipientName}
-        </button>
-      )}
       {recipient && !recipientName && (
         <div className={styles.saveAs}>
           <label htmlFor="save-as">Save it as</label>
           <input
             id="save-as"
             autoComplete="off"
-            maxLength={24}
+            maxLength={MAX_NAME}
             placeholder="A name, if you like"
             value={fields.saveAs}
-            onChange={(event) => change({ saveAs: event.target.value })}
+            onChange={(event) => onChange({ saveAs: event.target.value })}
           />
+          {fields.saveAs.trim() && "problem" in readName(fields.saveAs, saved, null) && (
+            <p className={styles.help}>Somebody else has this name already, so it will not be saved.</p>
+          )}
         </div>
       )}
     </div>

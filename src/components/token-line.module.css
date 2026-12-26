@@ -1,0 +1,37 @@
+.line {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
+}
+
+.names {
+  flex: 1;
+  min-width: 0;
+}
+
+.symbol {
+  display: block;
+  font: 700 1.25rem / 1.2 var(--sign);
+}
+
+.soft {
+  display: block;
+  overflow: hidden;
+  color: var(--soft);
+  font-size: 0.9375rem;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.numbers {
+  flex: none;
+  text-align: right;
+}
+
+.amount {
+  font-weight: 600;
+  line-height: 1.5;
+}

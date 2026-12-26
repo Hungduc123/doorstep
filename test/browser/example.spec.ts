@@ -6,15 +6,21 @@ const MAI = "0x9f91DA9b434813122606F5E8961296a80622dA61";
 const NOT_MAI = "0x9f91C721a4400Ac4C0096d506E352580da33dA61";
 
 const send = (page: Page) => page.getByRole("button", { name: /^Send \d/ });
-const sendPanel = (page: Page) => page.locator("#send");
-const tryCase = (page: Page, name: string) => page.getByLabel("Try", { exact: true }).selectOption(name);
-const usdcRow = (page: Page) => page.getByRole("button", { name: /^Send USDC USD Coin on Base/ });
+const sendPanel = (page: Page) => page.locator("#theirs");
+const tryCase = async (page: Page, name: string) => {
+  await page.getByRole("combobox", { name: "Try" }).click();
+  await page.getByRole("option", { name }).click();
+};
+const row = (page: Page, name: string) => page.getByRole("region", { name: "Tokens" }).getByRole("button", { name });
+const usdcRow = (page: Page) => row(page, "USD Coin on Base").first();
+const goTo = (page: Page, room: string) => page.getByRole("link", { name: room }).filter({ visible: true }).click();
 
-test.beforeEach(({ page }) => page.goto("/"));
+test.beforeEach(({ page }) => page.goto("/example"));
 
 test("shows a finished check without connecting anything", async ({ page }) => {
   const calls: string[] = [];
-  page.on("request", (request) => request.url().includes("/api/") && calls.push(request.url()));
+  page.on("request", (request) => /\/api\/|walletconnect|web3modal/.test(request.url()) && calls.push(request.url()));
+  await page.reload();
 
   await expect(page.getByRole("heading", { name: "What will happen" })).toBeVisible();
   await expect(page.getByRole("row", { name: "You 1,250 1,000 USDC" })).toBeVisible();
@@ -26,7 +32,7 @@ test("shows a finished check without connecting anything", async ({ page }) => {
 test("is complete before any script runs", async ({ browser }) => {
   const context = await browser.newContext({ javaScriptEnabled: false });
   const page = await context.newPage();
-  await page.goto("/");
+  await page.goto("/example");
   await expect(page.getByRole("row", { name: "Mai 75 325 USDC" })).toBeVisible();
   await context.close();
 });
@@ -38,8 +44,10 @@ test("delivers a transfer and updates the balances", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Delivered" })).toBeVisible();
 
   await expect(usdcRow(page)).toHaveAccessibleName(/You have 1,000 worth \$1,000\.00/);
-  await expect(page.getByRole("region", { name: "Sent" }).getByRole("listitem")).toContainText(/250 USDC to Mai.*Delivered/);
 
+  await goTo(page, "History");
+  await expect(page.getByRole("button", { name: /^To Mai USDC on Base −250/ })).toBeVisible();
+  await goTo(page, "Tokens");
   await page.getByRole("button", { name: "Send something else" }).click();
   await expect(page.getByLabel("Amount")).toHaveValue("");
   await expect(page.getByText("Who is it for?")).toBeVisible();
@@ -51,7 +59,6 @@ test("keeps the form when the person declines", async ({ page }) => {
   await expect(page.getByText("You declined in your wallet")).toBeVisible();
   await expect(page.getByLabel("Amount")).toHaveValue("250");
   await expect(usdcRow(page)).toHaveAccessibleName(/You have 1,250/);
-  await expect(page.getByText("Transfers from this browser show up here.")).toBeVisible();
 });
 
 for (const [button, title, detail] of [
@@ -113,8 +120,8 @@ test("explains mistakes in the form and goes to the first one", async ({ page })
   await amount.fill("1,5");
   await to.fill(MAI.replace("4348", "4349"));
   await expect(page.getByText("At least one character in this address is wrong.")).toBeVisible();
-  await page.getByRole("button", { name: "Send", exact: true }).last().click();
-  await expect(amount).toBeFocused();
+  await page.getByRole("button", { name: "Send USDC", exact: true }).click();
+  await expect(to).toBeFocused();
   await expect(page.getByText("Use a point for decimals")).toBeVisible();
 
   await amount.fill("2000");
@@ -132,20 +139,124 @@ test("remembers a new address under a name", async ({ page }) => {
   await send(page).click();
   await page.getByRole("button", { name: "Approve", exact: true }).click();
   await page.getByRole("button", { name: "Send something else" }).click();
-  await expect(page.getByRole("list", { name: "Saved addresses" }).getByRole("button")).toHaveText(["Mai", "Dad", "Exchange", "Rent"]);
+  await expect(page.getByRole("list", { name: "Recent people" }).getByRole("button").first()).toHaveText("Rent");
+  await goTo(page, "People");
+  await expect(page.getByRole("region", { name: "People" }).getByRole("button", { name: /0x/ })).toHaveCount(4);
 });
 
-test("hides tokens without a price until asked", async ({ page }) => {
-  await expect(page.getByText("Claim your reward")).toBeHidden();
-  await page.getByText("2 without a price").click();
-  await expect(page.getByText("Claim your reward")).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Send FREE/ })).toBeHidden();
-});
-
-test("fills the form from the token list", async ({ page }) => {
-  await page.getByRole("button", { name: /^Send LINK/ }).click();
-  await expect(page.getByLabel("Token", { exact: true })).toHaveValue(/^1:0x5149/);
+test("turns the right side into whatever is picked on the left", async ({ page }) => {
+  const token = page.getByRole("group", { name: "Token to send" });
+  await expect(usdcRow(page)).toHaveAttribute("aria-current", "true");
+  await row(page, "Chainlink on Ethereum").click();
+  await expect(token).toContainText("Chainlink on Ethereum");
+  await expect(row(page, "Chainlink on Ethereum")).toHaveAttribute("aria-current", "true");
+  await expect(usdcRow(page)).not.toHaveAttribute("aria-current");
   await expect(page.getByLabel("Amount")).toBeFocused();
+  await expect(page.getByLabel("Amount")).toHaveValue("");
+  await expect(page.getByLabel("To", { exact: true })).toHaveValue(MAI);
+
+  await goTo(page, "People");
+  await page.getByRole("button", { name: /^Dad 0x/ }).click();
+  await expect(token).toContainText("Chainlink on Ethereum");
+  await expect(page.getByLabel("To", { exact: true })).toHaveValue(/^0xE2bA/);
+
+  await goTo(page, "History");
+  await page.getByRole("button", { name: /^From Exchange ARB/ }).click();
+  await expect(page.getByRole("heading", { name: "Received" })).toBeVisible();
+  await page.getByRole("button", { name: "Send to Exchange" }).click();
+  await expect(page).toHaveURL(/\/example$/);
+  await expect(page.getByLabel("To", { exact: true })).toHaveValue(/^0x73C9/);
+  await expect(page.getByLabel("Amount")).toBeFocused();
+});
+
+test("places the cursor at once, so that fast typing never lands in the wrong field", async ({ page }) => {
+  const focused = await row(page, "Chainlink on Ethereum").evaluate(async (button: HTMLElement) => {
+    button.click();
+    await Promise.resolve();
+    return document.activeElement?.id;
+  });
+  expect(focused).toBe("amount");
+});
+
+test("shows every token with its own logo and its network", async ({ page }) => {
+  const images = (name: string) => row(page, name).locator("img");
+  await expect(images("USD Coin on Base")).toHaveCount(2);
+  for (const image of await images("USD Coin on Base").all()) {
+    expect(await image.evaluate((element: HTMLImageElement) => element.decode().then(() => element.naturalWidth))).toBeGreaterThan(0);
+  }
+  // This one only calls itself USDC. It gets the first letter and no logo.
+  await page.getByText("2 without a price").click();
+  const fake = row(page, "No price").filter({ hasText: "USDC" });
+  await expect(fake).toContainText(/^U/);
+  await expect(fake.locator("img")).toHaveCount(1);
+});
+
+test("hides tokens under a cent, and remembers to show them", async ({ page }) => {
+  const small = row(page, "POL on Polygon");
+  const show = page.getByRole("switch", { name: "Show under $0.01" });
+  await expect(small).toBeHidden();
+  await expect(page.getByText("2 tokens are worth less than $0.01 and not shown.")).toBeVisible();
+  await show.check();
+  await expect(small).toBeVisible();
+  await page.reload();
+  await expect(small).toBeVisible();
+  await show.uncheck();
+  await expect(small).toBeHidden();
+});
+
+test("keeps a transfer from an imitator apart", async ({ page }) => {
+  await goTo(page, "History");
+  const list = page.getByRole("region", { name: "History" });
+  await expect(list.getByRole("button", { name: /^To Mai/ })).toBeVisible();
+  await expect(list.getByText("+0.01")).toBeHidden();
+  await list.getByText("1 from an address that imitates somebody").click();
+  await list.getByRole("button", { name: /\+0\.01/ }).click();
+  await expect(page.getByText("This is not Mai’s address")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Send to/ })).toBeHidden();
+});
+
+test("filters the history by network, with the keyboard", async ({ page }) => {
+  await page.goto("/example/history");
+  const network = page.getByRole("combobox", { name: "Network" });
+  const rows = page.getByRole("region", { name: "History" }).locator("li button");
+  await network.focus();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.type("arb");
+  await page.keyboard.press("Enter");
+  await expect(network).toHaveAccessibleName("Network Arbitrum One");
+  await expect(rows).toHaveCount(1);
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Escape");
+  await expect(network).toHaveAccessibleName("Network Arbitrum One");
+});
+
+test("copes with hundreds of saved people", async ({ page }) => {
+  await goTo(page, "People");
+  const people = page.getByRole("region", { name: "People" });
+  for (const [name, digit] of [["Mẹ", "1"], ["Đức", "2"], ["Mẫn", "3"]]) {
+    await people.getByRole("button", { name: "Add" }).click();
+    await people.getByLabel("Name").fill(name);
+    await people.getByLabel("Address").fill(`0x${digit.repeat(40)}`);
+    await people.getByRole("button", { name: "Save" }).click();
+  }
+  await expect(page.getByRole("list", { name: "Recent people" }).getByRole("button")).toHaveCount(4);
+  await expect(page.getByRole("button", { name: "All 6" })).toBeVisible();
+
+  // Without the accents, and from the form itself.
+  const to = page.getByLabel("To", { exact: true });
+  await to.fill("duc");
+  await expect(page.getByRole("option")).toHaveCount(1);
+  await page.keyboard.press("Enter");
+  await expect(to).toHaveValue(`0x${"2".repeat(40)}`);
+
+  await people.getByRole("searchbox").fill("me");
+  await people.getByRole("button", { name: "Change Mẹ" }).click();
+  await people.getByLabel("Name").fill("mai");
+  await people.getByRole("button", { name: "Save" }).click();
+  await expect(people.getByText("Somebody else has this name already.")).toBeVisible();
+  await people.getByRole("button", { name: "Remove Mẹ" }).click();
+  await expect(people.getByText("Nobody is called “me”.")).toBeVisible();
 });
 
 test("lays other tiles for every address", async ({ page }) => {
@@ -159,20 +270,26 @@ test("lays other tiles for every address", async ({ page }) => {
 
 test("works on a phone, one side at a time", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
-  const views = page.getByRole("navigation", { name: "Views" });
-  await expect(page.getByRole("heading", { name: "Tokens" })).toBeVisible();
+  const tokens = page.getByRole("region", { name: "Tokens" });
+  await expect(tokens).toBeVisible();
   await expect(sendPanel(page)).toBeHidden();
 
-  await page.getByRole("button", { name: /^Send LINK/ }).click();
+  await row(page, "Chainlink on Ethereum").click();
   await expect(page.getByLabel("Amount")).toBeFocused();
-  await expect(page.getByRole("heading", { name: "Tokens" })).toBeHidden();
-  await views.getByRole("button", { name: "Tokens" }).click();
+  await expect(tokens).toBeHidden();
+  await page.getByRole("button", { name: "Tokens" }).click();
   await expect(sendPanel(page)).toBeHidden();
 
-  for (const view of ["Tokens", "Send"]) {
-    await views.getByRole("button", { name: view }).click();
+  const fits = async (what: string) => {
     const [content, screen] = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
-    expect(content).toBeLessThanOrEqual(screen);
+    expect(content, what).toBeLessThanOrEqual(screen);
+  };
+  for (const room of ["People", "History", "Tokens"]) {
+    await goTo(page, room);
+    await fits(room);
+    await page.locator("main li button").first().click();
+    await expect(sendPanel(page)).toBeVisible();
+    await fits(`${room}, right side`);
   }
 
   // Both addresses have to fit next to each other, or nobody can compare them.
@@ -193,8 +310,8 @@ test("has no accessibility problems that a machine can find", async ({ page }) =
     await tryCase(page, name);
     expect(await scan(), name).toEqual([]);
   }
-  await page.getByRole("button", { name: "Connect wallet" }).click();
-  expect(await scan(), "dialog").toEqual([]);
+  await page.getByRole("combobox", { name: "Try" }).click();
+  expect(await scan(), "dropdown").toEqual([]);
   await page.keyboard.press("Escape");
 
   await tryCase(page, "All is well");
@@ -202,6 +319,14 @@ test("has no accessibility problems that a machine can find", async ({ page }) =
   expect(await scan(), "signing").toEqual([]);
   await page.getByRole("button", { name: "Decline" }).click();
 
+  await goTo(page, "People");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  expect(await scan(), "people").toEqual([]);
+  await goTo(page, "History");
+  expect(await scan(), "history").toEqual([]);
+
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await scan(), "phone").toEqual([]);
+  await page.goto("/");
+  expect(await scan(), "login").toEqual([]);
 });

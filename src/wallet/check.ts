@@ -1,5 +1,5 @@
-import { type Address, isAddressEqual } from "viem";
-import { findKnown, findLookAlike, type KnownAddress } from "./address";
+import { isAddressEqual } from "viem";
+import { findKnown, findLookAlike, isNobody, type KnownAddress } from "./address";
 import type { TransferDraft } from "./transfer";
 
 /** Why the network would refuse a transfer. */
@@ -39,11 +39,6 @@ export type Finding =
   | { id: "no-coins-left"; level: "note" }
   | { id: "worked-out"; level: "note" };
 
-const NOBODY: readonly Address[] = [
-  "0x0000000000000000000000000000000000000000",
-  "0x000000000000000000000000000000000000dEaD",
-];
-
 const LEVELS: readonly Level[] = ["stop", "confirm", "note"];
 
 export function judge(draft: TransferDraft, facts: TransferFacts, known: readonly KnownAddress[]): Finding[] {
@@ -54,7 +49,7 @@ export function judge(draft: TransferDraft, facts: TransferFacts, known: readonl
   const saved = findKnown(to, known);
   const lookAlike = findLookAlike(to, known);
 
-  if (NOBODY.some((address) => isAddressEqual(address, to))) findings.push({ id: "nobody-there", level: "stop" });
+  if (isNobody(to)) findings.push({ id: "nobody-there", level: "stop" });
   if (token.address && isAddressEqual(token.address, to)) findings.push({ id: "token-contract", level: "stop" });
 
   const needed = facts.fee + (isCoin ? amount : 0n);

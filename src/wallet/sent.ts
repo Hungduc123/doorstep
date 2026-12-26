@@ -1,5 +1,6 @@
 import { type Address, getAddress, type Hash, isAddress, isHash } from "viem";
 import type { SavedAddress } from "./address";
+import { readLogo } from "./logo";
 import { isNetworkId, type NetworkId } from "./networks";
 import { createSavedStore } from "./store";
 import type { Token } from "./token";
@@ -17,11 +18,11 @@ export type SentTransfer = {
   from: Address;
   to: Address;
   amount: string;
-  token: Pick<Token, "chainId" | "address" | "symbol" | "decimals">;
+  token: Pick<Token, "chainId" | "address" | "symbol" | "decimals" | "logo">;
 };
 
 export function sentTransfer(draft: TransferDraft, hash: Hash, sentAt: number): SentTransfer {
-  const { chainId, address, symbol, decimals } = draft.token;
+  const { chainId, address, symbol, decimals, logo } = draft.token;
   return {
     id: hash,
     hash,
@@ -30,7 +31,7 @@ export function sentTransfer(draft: TransferDraft, hash: Hash, sentAt: number): 
     from: draft.from,
     to: draft.to,
     amount: draft.amount.toString(),
-    token: { chainId, address, symbol, decimals },
+    token: { chainId, address, symbol, decimals, logo },
   };
 }
 
@@ -57,11 +58,16 @@ export const saveAddress = (entry: SavedAddress) => (list: SavedAddress[]) => [
   entry,
 ];
 
+export const renameAddress = (address: Address, name: string) => (list: SavedAddress[]) =>
+  list.map((entry) => (entry.address === address ? { ...entry, name } : entry));
+
 export const forgetAddress = (address: Address) => (list: SavedAddress[]) =>
   list.filter((entry) => entry.address !== address);
 
 export const savedAddresses = createSavedStore<SavedAddress[]>("doorstep.addresses", [], readAddresses);
 export const sentTransfers = createSavedStore<SentTransfer[]>("doorstep.sent", [], readSent);
+/** Tokens that are worth less than a cent stay out of sight until somebody asks for them. */
+export const showSmall = createSavedStore<boolean>("doorstep.show-small", false, (json) => json === true);
 
 type Loose = Record<string, unknown>;
 const isObject = (value: unknown): value is Loose => typeof value === "object" && value !== null;
@@ -81,7 +87,7 @@ const STATUSES: readonly unknown[] = ["pending", "confirmed", "failed", "cancell
 
 export function readSent(json: unknown): SentTransfer[] {
   if (!Array.isArray(json)) return [];
-  return json.filter((entry): entry is SentTransfer => {
+  const list = json.filter((entry): entry is SentTransfer => {
     if (!isObject(entry) || !isObject(entry.token)) return false;
     const { token } = entry;
     return (
@@ -99,4 +105,5 @@ export function readSent(json: unknown): SentTransfer[] {
       typeof token.decimals === "number"
     );
   });
+  return list.map((entry) => ({ ...entry, token: { ...entry.token, logo: readLogo(entry.token.logo) } }));
 }

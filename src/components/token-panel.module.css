@@ -1,69 +1,23 @@
 .head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  min-height: 44px;
-  margin-bottom: 6px;
+  gap: 0 16px;
+  min-height: 60px;
 }
 
 .total {
-  padding-bottom: 0.12em;
-  font: 700 2rem / 1.1 var(--sign);
+  font: 700 2.25rem / 1.2 var(--sign);
+  font-variant-numeric: tabular-nums;
 }
 
-.list {
-  border-top: 1px solid var(--line);
+.again {
+  margin: 4px 0 16px;
 }
 
 .group {
-  margin: 28px 0 10px;
-}
-
-.row {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  width: 100%;
-  padding-block: 12px;
-  border-bottom: 1px solid var(--line);
-  text-align: left;
-}
-
-/* The colour reaches a little past the text, so the text stays in line with the heading. */
-button.row:hover {
-  background: var(--wash);
-  box-shadow:
-    -12px 0 var(--wash),
-    12px 0 var(--wash);
-}
-
-.names {
-  flex: 1;
-  min-width: 0;
-}
-
-.symbol {
-  display: block;
-  font: 700 1.25rem / 1.2 var(--sign);
-}
-
-.soft {
-  display: block;
-  overflow: hidden;
-  color: var(--soft);
-  font-size: 0.9375rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.numbers {
-  text-align: right;
-}
-
-.amount {
-  font-weight: 600;
-  line-height: 1.5;
+  margin: 26px 0 10px;
 }
 
 .empty {
@@ -71,46 +25,34 @@ button.row:hover {
 }
 
 .hidden {
-  margin-top: 16px;
+  margin-top: 12px;
+  color: var(--soft);
+  font-size: 0.9375rem;
 }
 
-.hidden summary {
-  display: inline-block;
-  padding-block: 10px;
+.unpriced {
+  margin-top: 14px;
+}
+
+.unpriced summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  min-height: 44px;
   font-weight: 600;
-  text-decoration: underline;
+  list-style: none;
 }
 
-.hidden p {
+.unpriced summary::-webkit-details-marker {
+  display: none;
+}
+
+.unpriced[open] summary svg {
+  rotate: 180deg;
+}
+
+.unpriced p {
   max-width: 48ch;
-  margin-block: 4px 14px;
-}
-
-.row[data-loading] {
-  animation: wait 1.2s steps(2) infinite;
-  animation-delay: calc(var(--index, 0) * 150ms);
-}
-
-.blankTile {
-  width: 44px;
-  height: 44px;
-  background: var(--line);
-}
-
-.blankText {
-  width: 45%;
-  height: 16px;
-  background: var(--line);
-}
-
-@keyframes wait {
-  50% {
-    opacity: 0.45;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .row[data-loading] {
-    animation: none;
-  }
+  margin-bottom: 14px;
 }

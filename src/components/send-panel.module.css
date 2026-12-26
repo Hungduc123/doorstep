@@ -1,10 +1,33 @@
 .head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 24px;
-  min-height: 44px;
-  margin-bottom: 6px;
+  gap: 4px 24px;
+  min-height: 48px;
+}
+
+/* The same line as in the list on the left. */
+.token {
+  display: flex;
+  margin-top: 12px;
+  padding-block: 13px;
+  border-block: 1px solid var(--line);
+  animation: arrive 180ms ease-out;
+}
+
+@keyframes arrive {
+  from {
+    transform: translateX(-28px);
+  }
+}
+
+.closed {
+  margin-top: 20px;
+}
+
+.nothing {
+  margin-block: 12px 8px;
 }
 
 .agree {
@@ -44,6 +67,9 @@
   text-align: center;
 }
 
-.faucet {
-  margin-top: 8px;
+
+@media (prefers-reduced-motion: reduce) {
+  .token {
+    animation: none;
+  }
 }

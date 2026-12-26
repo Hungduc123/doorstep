@@ -1,7 +1,7 @@
-import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/rpc/[chainId]/route";
 import { startFakeAlchemy, TEST_KEY } from "../support/fake-alchemy";
+import { cookieOf, requestFrom, SECRET } from "../support/session";
 
 type Fake = Awaited<ReturnType<typeof startFakeAlchemy>>;
 let fake: Fake;
@@ -16,15 +16,16 @@ beforeEach(async () => {
     return { body: Array.isArray(body) ? body.map(reply) : reply(body) };
   });
   for (const [name, value] of Object.entries(fake.env)) vi.stubEnv(name, value);
+  vi.stubEnv("SESSION_SECRET", SECRET);
 });
 afterEach(async () => {
   vi.unstubAllEnvs();
   await fake.stop();
 });
 
-const post = (body: unknown, chainId = "84532", headers: Record<string, string> = {}) =>
+const post = async (body: unknown, chainId = "84532", headers: Record<string, string> = {}, cookie?: string) =>
   POST(
-    new NextRequest(`http://localhost/api/rpc/${chainId}`, {
+    requestFrom(`/api/rpc/${chainId}`, cookie ?? (await cookieOf("0x82c42AAf30665C64470129f8c6b2e90E52E4a603")), {
       method: "POST",
       headers,
       body: typeof body === "string" ? body : JSON.stringify(body),
@@ -73,6 +74,11 @@ describe("POST /api/rpc/[chainId]", () => {
     ["something else entirely", "null"],
   ])("refuses %s", async (_name, body) => {
     expect((await post(body)).status).toBe(403);
+    expect(fake.asked).toEqual([]);
+  });
+
+  it("refuses somebody who is not signed in", async () => {
+    expect((await post(call("eth_call"), "84532", {}, "none=1")).status).toBe(401);
     expect(fake.asked).toEqual([]);
   });
 

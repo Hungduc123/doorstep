@@ -37,7 +37,7 @@
 .content {
   flex: 1;
   background: var(--ground);
-  padding: 24px var(--tile) 40px;
+  padding: 20px var(--tile) 40px;
 }
 
 .content > * {
@@ -52,7 +52,40 @@
   font: 700 1.625rem / 1 var(--sign);
 }
 
-.views {
+/* The rooms are written as large as a heading, because that is what they are. */
+.rooms {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  min-height: 48px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.rooms a {
+  flex: none;
+  padding-block: 8px 5px;
+  border-bottom: 4px solid transparent;
+  color: var(--soft);
+  font: 700 1.75rem / 1 var(--sign);
+  text-decoration: none;
+}
+
+.rooms a:hover {
+  border-color: var(--line);
+}
+
+.rooms a[aria-current] {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.rooms a:focus-visible {
+  outline-offset: -3px;
+}
+
+.back,
+.bottom {
   display: none;
 }
 
@@ -63,8 +96,8 @@
     flex-direction: column;
   }
 
-  .screen[data-view="tokens"] .theirs,
-  .screen[data-view="send"] .mine {
+  .screen[data-side="mine"] .theirs,
+  .screen[data-side="theirs"] .mine {
     display: none;
   }
 
@@ -73,7 +106,7 @@
   }
 
   .content {
-    padding: 24px var(--edge) 112px;
+    padding: 16px var(--edge) 112px;
   }
 
   .content > *,
@@ -82,29 +115,46 @@
     margin-left: 0;
   }
 
-  .views {
+  .rooms {
+    display: none;
+  }
+
+  .back {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    margin: -6px 0 4px -4px;
+    font-weight: 600;
+  }
+
+  .bottom {
     position: fixed;
     inset: auto 0 0;
-    z-index: 1;
+    z-index: 2;
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
     padding-bottom: env(safe-area-inset-bottom);
     background: var(--ink);
   }
 
-  .views button {
+  .bottom a {
+    display: grid;
+    place-items: center;
     min-height: 60px;
     color: #fff;
     font: 700 1.25rem / 1 var(--sign);
+    text-decoration: none;
   }
 
-  .views button[aria-current] {
+  .bottom a[aria-current] {
     background: var(--sheet);
     color: var(--ink);
     box-shadow: inset 0 3px var(--ink);
   }
 
-  .views button:focus-visible {
+  .bottom a:focus-visible {
     outline-color: currentColor;
     outline-offset: -8px;
   }

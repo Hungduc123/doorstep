@@ -4,7 +4,7 @@ import { type Address, hexToBytes, keccak256 } from "viem";
  * Every address gets its own cement floor tile (gạch bông).
  *
  * The same address always gives the same tile, so a person can recognise an
- * account, a saved name or a token contract without reading 42 characters.
+ * account or a saved name without reading 42 characters.
  * Two addresses that share their first and last characters still get different
  * tiles, because the tile is drawn from a hash of the whole address.
  *
@@ -220,19 +220,6 @@ const CENTRES: readonly Ornament[] = [
   ],
 ];
 
-/** A network's own coin has no contract and so no address. It gets one fixed tile. */
-export const COIN_TILE: Tile = {
-  ink: "#2a3236",
-  wall: "#d5dcdb",
-  ground: "#2a3236",
-  shapes: [
-    { d: "M60 6L114 60L60 114L6 60Z", fill: "#edefec", turns: 1 },
-    { d: "M60 24L96 60L60 96L24 60Z", fill: "#97a5a4", turns: 1 },
-    { d: "M60 42L78 60L60 78L42 60Z", fill: "#edefec", turns: 1 },
-    { d: "M0 0H20L0 20Z", fill: "#97a5a4", turns: 4 },
-  ],
-};
-
 /** Plain cement with a joint around it, for a place that has no address yet. */
 export const BARE_TILE: Tile = {
   ink: "#2a3236",
@@ -273,8 +260,8 @@ export function tileFor(address: Address): Tile {
   };
 }
 
-/** The tile as SVG markup, without a size so CSS decides. */
-export function tileSvg(tile: Tile): string {
+/** The shapes of the tile, for use inside a larger drawing. */
+export function tileMarkup(tile: Tile): string {
   const paths = tile.shapes
     .flatMap(({ d, fill, turns }) =>
       Array.from({ length: turns }, (_, turn) =>
@@ -282,5 +269,9 @@ export function tileSvg(tile: Tile): string {
       ),
     )
     .join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${TILE_UNITS} ${TILE_UNITS}"><path d="M0 0H120V120H0Z" fill="${tile.ground}"/>${paths}</svg>`;
+  return `<path d="M0 0H120V120H0Z" fill="${tile.ground}"/>${paths}`;
 }
+
+/** The whole tile as an SVG file, without a size so CSS decides. */
+export const tileSvg = (tile: Tile) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${TILE_UNITS} ${TILE_UNITS}">${tileMarkup(tile)}</svg>`;

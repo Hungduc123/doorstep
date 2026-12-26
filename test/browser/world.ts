@@ -15,6 +15,7 @@ export const env = {
   ALCHEMY_API_KEY: TEST_KEY,
   ALCHEMY_DATA_URL: `http://127.0.0.1:${ALCHEMY_PORT}/data/v1`,
   ALCHEMY_RPC_URL: `http://127.0.0.1:${ALCHEMY_PORT}/rpc/{network}/v2`,
+  SESSION_SECRET: "a-secret-that-only-the-tests-use-0123456789",
   NEXT_TELEMETRY_DISABLED: "1",
 };
 
@@ -69,7 +70,45 @@ async function prepare(chain: Chain) {
     return { body: { data: { tokens } } };
   };
 
+  /** Alchemy's own methods, answered from what the network has recorded. */
+  const listTransfers = async ({ fromAddress, toAddress }: { fromAddress?: Address; toAddress?: Address }) => {
+    const logs = await chain.client.getContractEvents({
+      address: USDC,
+      abi: erc20Abi,
+      eventName: "Transfer",
+      args: { from: fromAddress, to: toAddress },
+      fromBlock: 0n,
+    });
+    const transfers = await Promise.all(
+      logs.toReversed().map(async ({ args, blockNumber, transactionHash, logIndex }) => ({
+        uniqueId: `${transactionHash}:log:${logIndex}`,
+        hash: transactionHash,
+        from: args.from,
+        to: args.to,
+        asset: "USDC",
+        category: "erc20",
+        rawContract: { value: toHex(args.value!), address: USDC, decimal: "0x6" },
+        metadata: { blockTimestamp: new Date(Number((await chain.client.getBlock({ blockNumber })).timestamp) * 1000).toISOString() },
+      })),
+    );
+    return { transfers };
+  };
+  type Call = { id: number; method: string; params: never[] };
+  const answerItself = async ({ id, method, params }: Call, network: string | null) => ({
+    jsonrpc: "2.0",
+    id,
+    result:
+      method === "alchemy_getTokenMetadata"
+        ? { symbol: "USDC", name: "USDC", decimals: 6, logo: null }
+        : network === "base-sepolia"
+          ? await listTransfers(params[0])
+          : { transfers: [] },
+  });
+
   const passOn = async ({ network, body }: Ask) => {
+    if (Array.isArray(body) && (body as Call[])[0]?.method.startsWith("alchemy_")) {
+      return { body: await Promise.all((body as Call[]).map((call) => answerItself(call, network))) };
+    }
     if (network !== "base-sepolia") return { status: 500, body: {} };
     const response = await fetch(chain.url, {
       method: "POST",

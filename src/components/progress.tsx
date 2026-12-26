@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef } from "react";
-import type { Session } from "@/state/use-session";
+import type { OpenWallet } from "@/state/open-wallet";
 import { useStore } from "@/state/use-store";
 import type { KnownAddress } from "@/wallet/address";
 import { exactAmount } from "@/wallet/amount";
@@ -10,30 +10,31 @@ import { CheckIcon, CrossIcon } from "./icons";
 import { FullAddress } from "./plate";
 import { PracticeWallet } from "./practice";
 import styles from "./progress.module.css";
-import { ExplorerLink, nameOf } from "./sent-panel";
+import { ExplorerLink } from "./transfer-panel";
+import { nameOf } from "./words";
 import { Working } from "./working";
 
 type Props = {
-  session: Session;
+  open: OpenWallet;
   draft: TransferDraft;
-  stage: Extract<SendStage, { at: "switching" | "signing" | "sent" }>;
+  stage: SendStage;
   known: readonly KnownAddress[];
   onDone(): void;
 };
 
 /** Takes the place of the form from the moment the wallet is asked until the transfer has landed. */
-export function Progress({ session, draft, stage, known, onDone }: Props) {
+export function Progress({ open, draft, stage, known, onDone }: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
 
   const id = stage.at === "sent" ? stage.id : null;
-  const sent = useStore(session.sent).find((entry) => entry.id === id);
+  const sent = useStore(open.sent).find((entry) => entry.id === id);
   const status = sent?.status;
 
   const network = networkById(draft.token.chainId).name;
   const what = `${exactAmount(draft.amount, draft.token.decimals)} ${draft.token.symbol}`;
   const recipient = nameOf(draft.to, known);
-  const wallet = session.example ? "the example wallet" : session.wallet.name;
+  const wallet = open.example ? "the example wallet" : open.wallet.name;
 
   const landed = status !== undefined && status !== "pending";
   const title = { confirmed: "Delivered", failed: "Not delivered", cancelled: "Cancelled", replaced: "Replaced" };
@@ -56,8 +57,8 @@ export function Progress({ session, draft, stage, known, onDone }: Props) {
         ) : stage.at === "signing" ? (
           <Step state="now">
             Approve it in {wallet}
-            {session.example ? (
-              <PracticeWallet wallet={session.example} />
+            {open.example ? (
+              <PracticeWallet wallet={open.example} />
             ) : (
               <p>
                 Your wallet has to show this address:
@@ -94,7 +95,7 @@ export function Progress({ session, draft, stage, known, onDone }: Props) {
           <button type="button" className="button" onClick={onDone}>
             Send something else
           </button>
-          {!session.example && <ExplorerLink sent={sent}>Show on</ExplorerLink>}
+          {!open.example && <ExplorerLink sent={sent}>Show on</ExplorerLink>}
         </div>
       )}
     </div>

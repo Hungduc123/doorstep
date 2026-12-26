@@ -17,7 +17,7 @@ const draft: TransferDraft = {
     name: "USD Coin",
     decimals: 6,
     balance: 1_000n,
-    price: null,
+    price: null, logo: null,
   },
 };
 const good: TransferFacts = {

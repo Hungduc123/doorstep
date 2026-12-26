@@ -1,6 +1,6 @@
 # Doorstep
 
-A small Ethereum wallet for the browser. It shows your tokens, sends them, and tries out every transfer before you sign it.
+A small Ethereum wallet for the browser. It shows your tokens and your history, sends tokens, and tries out every transfer before you sign it.
 
 ![Your tokens on the left, the person you send to on the right. Each side has its own floor tiles.](docs/doorstep.png)
 
@@ -23,17 +23,33 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. You see an example wallet that cannot reach any network. The **Try** menu has five transfers, and four of them have something wrong with them.
+Open http://localhost:3000. You can look around in an example wallet that cannot reach any network. Its **Try** menu has five transfers, and four of them have something wrong with them.
 
 To use your own wallet:
 
 1. Copy `.env.example` to `.env.local`.
 2. Put your [Alchemy](https://dashboard.alchemy.com) key in it.
-3. Start the app again and press **Connect wallet**.
+3. Start the app again, press **Connect wallet** and sign the message.
 
 If a network is missing, open your app in the Alchemy dashboard and check that the network is switched on there.
 
 Sending works on Sepolia and Base Sepolia only, unless you set `NEXT_PUBLIC_ALLOW_MAINNET=true`. Test ETH is free at the [Alchemy faucets](https://www.alchemy.com/faucets).
+
+## How it is laid out
+
+The left side is yours. You pick something there, and the right side turns into what you can do with it.
+
+| Room | On the left | On the right |
+| --- | --- | --- |
+| Tokens | What you have on seven networks | Send this token |
+| People | Everybody whose address you saved | Send to this person |
+| History | What came in and went out | This transfer, and send to them again |
+
+A new room needs a name in [`room-ids.ts`](src/components/room-ids.ts), and a list and an action in [`rooms.tsx`](src/components/rooms.tsx). It then has its own address and its place in the navigation, on a phone as well.
+
+- Tokens worth less than $0.01 stay out of the list until you switch them on.
+- The form shows the last four people you sent to. With more than that, type a part of the name. It does not need the accents: `duc` finds _Đức_.
+- Transfers from an address that imitates somebody you know are kept apart, so that you do not copy it by mistake.
 
 ## What it checks
 
@@ -49,17 +65,17 @@ Sending works on Sepolia and Base Sepolia only, unless you set `NEXT_PUBLIC_ALLO
 
 The balances before and after come from the network. [`readFacts`](src/wallet/facts.ts) runs the transfer with `eth_simulateV1`, which nobody has to sign, and reads both balances in the same call. If a network does not have that method, Doorstep makes a normal call instead and says that the balances are an estimate.
 
-The wallet gets [the same request](src/wallet/transfer.ts) that was checked. The check also runs once more before the wallet opens. If the result got worse in the meantime, Doorstep stops and shows the new one.
-
-After you sign, Doorstep [follows the nonce](src/wallet/track.ts) and not only the hash. So it knows when you speed up or cancel a transfer in your wallet, even if you close the page in between.
+The wallet gets [the same request](src/wallet/transfer.ts) that was checked. Right before that, Doorstep checks once more. If something got worse, your wallet does not open and you see the new result.
 
 ## Decisions
 
-**The Alchemy key stays on the server.** The browser talks to two routes of its own site. The [RPC route](src/server/rpc-policy.ts) only passes on methods that read. It does not accept signed transactions, because your wallet sends those itself.
+**Connecting is not signing in.** [AppKit](https://docs.reown.com/appkit/overview) connects the wallet, through wagmi. After that you sign a message ([EIP-4361](https://eips.ethereum.org/EIPS/eip-4361)). [The server checks it](src/server/sign-in.ts) and keeps the session in a sealed cookie called `doorstep`, which scripts on the page cannot read. The message has to name this site and carry a number that works once. Accounts that are contracts can sign in too.
 
-**The page cannot talk to anyone else.** A strict [security policy](src/proxy.ts) blocks scripts that do not belong to the page and requests to other sites.
+**The Alchemy key never leaves the server.** The browser asks [the API routes](src/app/api) of this site. They only answer whoever is signed in, only about their own address, and only pass on methods that read.
 
-**Names of tokens are not trusted.** Anyone can make a token with any name. Doorstep removes invisible characters, shows no logos, and puts tokens without a price in a separate list.
+**The page runs no strange scripts.** A strict [security policy](src/proxy.ts) blocks scripts that do not belong to it, and requests to sites that neither the app nor AppKit needs.
+
+**Names of tokens are not trusted.** Anyone can make a token with any name. Doorstep removes invisible characters, and puts tokens without a price in a separate list. Logos come from Alchemy or from [Trust Wallet's public list](https://github.com/trustwallet/assets), always by contract address. A fake USDC gets the letter U.
 
 **A tile is not proof.** There are about four million of them. That makes a good fake much harder to find, not impossible. For this reason the app always compares the full address too.
 
@@ -74,18 +90,30 @@ npm run check       # all of it, plus lint and types
 ```
 
 - The network tests run on [Anvil](https://getfoundry.sh/anvil/overview), a real EVM on your machine, with tokens that misbehave in the ways real tokens do.
-- The browser tests use a wallet that announces itself like any other and really sends. They also cover speeding up, cancelling, switching networks and closing the page halfway.
-- Every browser test fails if the page logs an error, contacts another site, or receives the Alchemy key.
+- The browser tests use a wallet that announces itself like any other, signs in, and really sends. They also cover speeding up, cancelling, switching networks and accounts, a locked wallet, and closing the page halfway.
+- Reown's servers are replaced in the tests, so connecting a phone through WalletConnect is not covered.
+- Every browser test fails if the page logs an error, contacts a site it should not, or receives the Alchemy key.
 - Install the browser once with `npx playwright install chromium`.
+
+## Putting it online
+
+Set these on the server, next to `ALCHEMY_API_KEY`:
+
+- `SESSION_SECRET`: at least 32 random characters. `openssl rand -base64 32` makes them.
+- `APP_URL`: the address of the site, such as `https://doorstep.example`. On Vercel it is known already.
+- `NEXT_PUBLIC_REOWN_PROJECT_ID`: your own project from the [Reown dashboard](https://dashboard.reown.com). The one that is built in only works on localhost. Email login, swaps and the like are switched on and off there too.
 
 ## Not included
 
-- Names such as `mai.eth`, swaps, NFTs and the full history of an address
-- WalletConnect, which needs a project ID of your own
-- A rate limit for the two API routes, which a public site should have
+- Names such as `mai.eth`, swaps and NFTs
+- A rate limit for the API routes, which a public site should have
 
 ## Built with
 
-Next.js 16, React 19, wagmi 3, viem 2 and TanStack Query. The headings use Phudu by Dương Trần, which is inspired by the hand-lettered signs of old Vietnam. The other two typefaces are Familjen Grotesk and Atkinson Hyperlegible Mono.
+Next.js 16, React 19, Reown AppKit 2, wagmi 3, viem 2 and TanStack Query. The headings use Phudu by Dương Trần, which is inspired by the hand-lettered signs of old Vietnam. The other two typefaces are Familjen Grotesk and Atkinson Hyperlegible Mono.
+
+Network icons are from [web3icons](https://github.com/0xa3k5/web3icons), token logos from [Trust Wallet's assets](https://github.com/trustwallet/assets), both MIT. The logos belong to their projects.
+
+Portions © 2025 Reown, Inc. All Rights Reserved. AppKit has [its own licence](docs/reown-appkit-license.md), with a limit on free use.
 
 [MIT licence](LICENSE)

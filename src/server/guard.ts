@@ -1,10 +1,15 @@
 import "server-only";
+import type { NextRequest } from "next/server";
+import { type Address, isAddress, isAddressEqual } from "viem";
 import { AlchemyError, type AlchemyProblem } from "./alchemy";
+import { readSession } from "./session";
 
 /**
- * Both API routes spend the owner's Alchemy quota, so they only serve this site.
- * Browsers set Sec-Fetch-Site themselves and pages cannot change it. Programs
- * outside a browser can, so a busy public site needs a rate limit as well.
+ * No other site can use these routes from its visitors' browsers. Browsers set
+ * Sec-Fetch-Site themselves, and pages cannot change it.
+ *
+ * The routes that spend the owner's Alchemy quota also ask for a session. Making
+ * one is free, so a busy public site needs a rate limit as well.
  */
 export function isFromThisSite(request: Request): boolean {
   const site = request.headers.get("sec-fetch-site");
@@ -26,4 +31,20 @@ export const problemResponse = (problem: string, status: number) =>
 export function alchemyProblemResponse(error: unknown): Response {
   const problem = error instanceof AlchemyError ? error.problem : "unreachable";
   return problemResponse(problem, STATUS[problem]);
+}
+
+/**
+ * The routes that read a wallet only do so for its owner. The page says which
+ * address it is showing, because somebody can sign in with another account while
+ * it is still open.
+ */
+export async function whoAsks(
+  request: NextRequest,
+): Promise<{ address: Address; refusal?: undefined } | { address?: undefined; refusal: Response }> {
+  if (!isFromThisSite(request)) return { refusal: problemResponse("other-site", 403) };
+  const session = await readSession(request.cookies);
+  if (!session) return { refusal: problemResponse("signed-out", 401) };
+  const shown = request.nextUrl.searchParams.get("address") ?? "";
+  const isOwn = isAddress(shown, { strict: false }) && isAddressEqual(shown, session.address);
+  return isOwn ? { address: session.address } : { refusal: problemResponse("other-account", 403) };
 }

@@ -1,0 +1,79 @@
+.head {
+  display: flex;
+  gap: 12px;
+  padding-block: 8px 14px;
+}
+
+.head input,
+.form input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--corner);
+  background: var(--sheet);
+}
+
+.head input {
+  appearance: none;
+}
+
+.empty {
+  max-width: 48ch;
+  padding-block: 8px 16px;
+}
+
+.edit {
+  position: relative;
+  margin-right: -12px;
+}
+
+.form {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  margin: 8px -12px;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--corner);
+}
+
+.form label {
+  display: grid;
+  gap: 4px;
+  font-weight: 600;
+}
+
+.form input {
+  font-weight: 400;
+}
+
+.form input[aria-invalid="true"] {
+  border-color: var(--stop);
+  box-shadow: inset 0 0 0 1.5px var(--stop);
+}
+
+.form [role="alert"] {
+  color: var(--stop);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.address,
+.form .typed {
+  font: 400 0.9375rem / 1.5 var(--mono);
+  overflow-wrap: anywhere;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+}
+
+.forget {
+  margin-left: auto;
+  color: var(--stop);
+}

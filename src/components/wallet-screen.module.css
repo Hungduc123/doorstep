@@ -1,0 +1,13 @@
+.account {
+  padding-inline: 12px;
+}
+
+.account img {
+  border-radius: var(--corner);
+}
+
+@media (max-width: 559px) {
+  .out {
+    display: none;
+  }
+}

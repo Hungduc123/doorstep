@@ -1,6 +1,6 @@
 import { type Address, parseUnits } from "viem";
 import { describe, expect, it } from "vitest";
-import { arrangeTokens, cleanLabel, fromJson, toJson, type Token } from "@/wallet/token";
+import { arrangeTokens, cleanLabel, fromJson, isSmall, toJson, type Token } from "@/wallet/token";
 
 const token = (change: Partial<Token>): Token => ({
   chainId: 1,
@@ -9,7 +9,7 @@ const token = (change: Partial<Token>): Token => ({
   name: "Chainlink",
   decimals: 18,
   balance: parseUnits("1", 18),
-  price: 10,
+  price: 10, logo: null,
   ...change,
 });
 
@@ -35,6 +35,14 @@ it("puts the most valuable token first and keeps spam and test tokens out of the
   expect(unpriced).toEqual([spam]);
   expect(onTestNetworks).toEqual([test]);
   expect(total).toBe(502);
+});
+
+it("calls a token small below one cent, but not when nobody knows what it is worth", () => {
+  const worth = (balance: string, change: Partial<Token> = {}) => isSmall(token({ price: 1, balance: parseUnits(balance, 18), ...change }));
+  expect(worth("0.0099")).toBe(true);
+  expect(worth("0.01")).toBe(false);
+  expect(worth("0.0099", { price: null })).toBe(false);
+  expect(worth("0.0099", { chainId: 11155111 })).toBe(false);
 });
 
 it("survives the trip from server to browser", () => {

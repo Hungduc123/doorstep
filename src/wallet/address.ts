@@ -24,6 +24,14 @@ export const shortAddress = (address: Address) => `${address.slice(0, 6)}…${ad
 /** The address without 0x, in ten groups that are easy to read out loud. */
 export const inGroups = (address: Address): string[] => address.slice(2).match(/.{4}/g)!;
 
+const NOBODY: readonly Address[] = [
+  "0x0000000000000000000000000000000000000000",
+  "0x000000000000000000000000000000000000dEaD",
+];
+
+/** Nobody has the key to these. New tokens come from there, and nothing that is sent there comes back. */
+export const isNobody = (address: Address) => NOBODY.some((nobody) => isAddressEqual(nobody, address));
+
 export type SavedAddress = { name: string; address: Address };
 
 /** An address this browser has seen before. Past recipients may have no name. */

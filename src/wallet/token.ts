@@ -11,6 +11,8 @@ export type Token = {
   balance: bigint;
   /** US dollars for one whole token. Null when nobody quotes a price. */
   price: number | null;
+  /** An address from logo.ts. Null when nobody we trust has a logo for this contract. */
+  logo: string | null;
 };
 
 export type TokenList = {
@@ -39,6 +41,14 @@ export const tokenKey = (token: Pick<Token, "chainId" | "address">) =>
 
 export function valueOf(token: Token): number | null {
   return token.price === null ? null : Number(formatUnits(token.balance, token.decimals)) * token.price;
+}
+
+/** Below this many US dollars a token is left out of the list, unless the person wants to see it. */
+export const SMALL_VALUE = 0.01;
+
+export function isSmall(token: Token): boolean {
+  const value = valueOf(token);
+  return value !== null && value < SMALL_VALUE && !isTestNetwork(token.chainId);
 }
 
 export type ArrangedTokens = {

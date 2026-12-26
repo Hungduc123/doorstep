@@ -16,7 +16,7 @@ const usdc: Token = {
   name: "USD Coin",
   decimals: 6,
   balance: parseUnits("1000", 6),
-  price: 1,
+  price: 1, logo: null,
 };
 const eth: Token = { ...usdc, address: null, symbol: "ETH", name: "Ether", decimals: 18, balance: parseEther("1") };
 const amount = parseUnits("100", 6);

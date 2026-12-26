@@ -1,38 +1,41 @@
+import { useHouse } from "@/state/use-house";
 import { useStore } from "@/state/use-store";
-import type { TransferForm } from "@/state/use-transfer-form";
 import { type Answer, exampleCases, type ExampleWallet } from "@/wallet/example";
-import { ChevronIcon } from "./icons";
+import { Dropdown } from "./dropdown";
+import { CareIcon, CheckIcon, StopIcon } from "./icons";
 import styles from "./practice.module.css";
 
 /** Fills the form with a transfer that shows something. Only the example has this. */
-export function CaseMenu({ form }: { form: TransferForm }) {
+export function CaseMenu() {
+  const { form, sending } = useHouse();
   const { token, amount, to } = form.fields;
   const current = exampleCases.findIndex((entry) => entry.token === token && entry.amount === amount && entry.to === to);
   return (
     <div className={styles.cases}>
-      <label htmlFor="case">Try</label>
-      <div className="select">
-        <select
-          id="case"
-          value={current}
-          onChange={(event) => {
-            const { token, amount, to } = exampleCases[Number(event.target.value)];
-            form.change({ token, amount, to, saveAs: "" });
-          }}
-        >
-          {current === -1 && (
-            <option value={-1} disabled>
-              Your own example
-            </option>
-          )}
-          {exampleCases.map(({ name }, index) => (
-            <option key={name} value={index}>
-              {name}
-            </option>
-          ))}
-        </select>
-        <ChevronIcon />
-      </div>
+      <span aria-hidden="true">Try</span>
+      <Dropdown
+        label="Try"
+        value={current < 0 ? null : String(current)}
+        empty="Your own example"
+        onChange={(value) => {
+          const { token, amount, to } = exampleCases[Number(value)];
+          sending.stop();
+          form.change({ token, amount, to, saveAs: "" });
+        }}
+        choices={exampleCases.map(({ name, level }, index) => {
+          const Icon = level === "stop" ? StopIcon : level === "confirm" ? CareIcon : CheckIcon;
+          return {
+            value: String(index),
+            text: name,
+            content: (
+              <span className={styles.case}>
+                <Icon />
+                <span>{name}</span>
+              </span>
+            ),
+          };
+        })}
+      />
     </div>
   );
 }

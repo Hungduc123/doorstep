@@ -12,6 +12,10 @@
   font: 800 2rem / 1 var(--sign);
 }
 
+.wordmark a {
+  text-decoration: none;
+}
+
 .line {
   flex: 1;
   padding-top: 5px;

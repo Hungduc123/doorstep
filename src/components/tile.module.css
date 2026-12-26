@@ -17,3 +17,7 @@
 .tile[data-size="large"] {
   --size: 72px;
 }
+
+.tile[data-size="tiny"] {
+  --size: 20px;
+}

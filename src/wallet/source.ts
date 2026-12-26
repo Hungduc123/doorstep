@@ -1,5 +1,6 @@
 import type { Address, Hash } from "viem";
 import type { TransferFacts } from "./check";
+import type { HistoryPage } from "./history";
 import type { NetworkId } from "./networks";
 import type { Token, TokenList } from "./token";
 import type { Landing, SentRequest } from "./track";
@@ -15,6 +16,8 @@ export type Wallet = {
   name: string;
   address: Address;
   readTokens(signal: AbortSignal): Promise<TokenList>;
+  /** Transfers in and out, newest first. `after` is the `next` of the page before. */
+  readHistory(after: string | null, signal: AbortSignal): Promise<HistoryPage>;
   readFacts(draft: TransferDraft): Promise<TransferFacts>;
   /** The most of this token that can be sent while the fee can still be paid. */
   readSpendable(token: Token): Promise<bigint>;
@@ -24,7 +27,7 @@ export type Wallet = {
   sign(draft: TransferDraft): Promise<Hash>;
   waitForLanding(chainId: NetworkId, sent: SentRequest, watch: Watch): Promise<Landing>;
   /** Answers that are ready at once, so nothing has to load. */
-  ready?: { tokens(): TokenList; facts(draft: TransferDraft): TransferFacts };
+  ready?: { tokens(): TokenList; facts(draft: TransferDraft): TransferFacts; history(): HistoryPage };
 };
 
 export type Watch = {

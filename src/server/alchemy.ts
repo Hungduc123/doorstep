@@ -1,5 +1,6 @@
 import "server-only";
 import { type Address, getAddress, isAddress, zeroAddress } from "viem";
+import { readLogo, trustWalletLogo } from "@/wallet/logo";
 import { coinOf, type NetworkId, networks } from "@/wallet/networks";
 import { cleanLabel, type Token, type TokenList } from "@/wallet/token";
 import type { RpcCall } from "./rpc-policy";
@@ -94,7 +95,12 @@ type AlchemyToken = {
   network: string;
   tokenAddress: string | null;
   tokenBalance: string | null;
-  tokenMetadata?: { decimals?: number | null; name?: string | null; symbol?: string | null } | null;
+  tokenMetadata?: {
+    decimals?: number | null;
+    name?: string | null;
+    symbol?: string | null;
+    logo?: string | null;
+  } | null;
   tokenPrices?: { currency: string; value: string }[] | null;
   error?: string | null;
 };
@@ -187,13 +193,18 @@ export function readToken(entry: AlchemyToken): Token | null {
   if (balance <= 0n) return null;
 
   const quoted = Number(entry.tokenPrices?.find((price) => price.currency.toLowerCase() === "usd")?.value ?? NaN);
+  const price = Number.isFinite(quoted) && quoted > 0 ? quoted : null;
+  const address = isCoin ? null : getAddress(entry.tokenAddress!);
+  // Without a price it is most likely spam, and nobody has a logo for that.
+  const listed = address && price ? trustWalletLogo(chainId, address) : null;
   return {
     chainId,
-    address: isCoin ? null : getAddress(entry.tokenAddress!),
+    address,
     symbol: isCoin ? coin.symbol : cleanLabel(entry.tokenMetadata?.symbol ?? "", 12) || "Unnamed",
     name: isCoin ? coin.name : cleanLabel(entry.tokenMetadata?.name ?? "", 40) || "Unnamed token",
     decimals,
     balance,
-    price: Number.isFinite(quoted) && quoted > 0 ? quoted : null,
+    price,
+    logo: address && (readLogo(entry.tokenMetadata?.logo) ?? listed),
   };
 }

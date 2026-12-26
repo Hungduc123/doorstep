@@ -1,11 +1,24 @@
 import type { Change, Finding } from "@/wallet/check";
 import { formatAmount } from "@/wallet/amount";
-import { differences, type KnownAddress } from "@/wallet/address";
+import { differences, findKnown, type KnownAddress, shortAddress } from "@/wallet/address";
 import { coinOf, networkById, type NetworkId } from "@/wallet/networks";
+import type { Transfer } from "@/wallet/history";
 import type { TransferDraft } from "@/wallet/transfer";
+import type { Address } from "viem";
 
 /** The name that the app itself gives to the person's own address. */
 export const YOU = "You";
+
+export const nameOf = (address: Address, known: readonly KnownAddress[]) =>
+  findKnown(address, known)?.name ?? shortAddress(address);
+
+export const STATUS: Record<Transfer["status"], string> = {
+  pending: "On its way",
+  confirmed: "Delivered",
+  failed: "Failed",
+  cancelled: "Cancelled",
+  replaced: "Replaced",
+};
 
 export function whose({ name }: KnownAddress): string {
   if (name === null) return "the address you sent to before";

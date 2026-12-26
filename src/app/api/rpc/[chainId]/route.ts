@@ -2,10 +2,12 @@ import type { NextRequest } from "next/server";
 import { askNetwork } from "@/server/alchemy";
 import { alchemyProblemResponse, isFromThisSite, problemResponse } from "@/server/guard";
 import { MAX_BODY_BYTES, readRpcBody } from "@/server/rpc-policy";
+import { readSession } from "@/server/session";
 import { isNetworkId } from "@/wallet/networks";
 
 export async function POST(request: NextRequest, context: RouteContext<"/api/rpc/[chainId]">) {
   if (!isFromThisSite(request)) return problemResponse("other-site", 403);
+  if (!(await readSession(request.cookies))) return problemResponse("signed-out", 401);
 
   const chainId = Number((await context.params).chainId);
   if (!isNetworkId(chainId)) return problemResponse("unknown-network", 404);

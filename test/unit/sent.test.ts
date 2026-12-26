@@ -11,7 +11,7 @@ const sent: SentTransfer = {
   from: "0x82c42AAf30665C64470129f8c6b2e90E52E4a603",
   to: "0x9f91DA9b434813122606F5E8961296a80622dA61",
   amount: "250000000",
-  token: { chainId: 8453, address: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", symbol: "USDC", decimals: 6 },
+  token: { chainId: 8453, address: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", symbol: "USDC", decimals: 6, logo: null },
 };
 
 it("rebuilds the signed transaction from what was saved", () => {
