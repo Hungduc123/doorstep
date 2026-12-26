@@ -1,0 +1,49 @@
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 44px;
+  margin-bottom: 6px;
+}
+
+.agree {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  font-weight: 600;
+}
+
+.agree input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.agree[data-missing] {
+  background: var(--care);
+  color: var(--on-care);
+}
+
+.outcome:not(:empty) {
+  margin-top: 16px;
+}
+
+.submit {
+  width: 100%;
+  margin-top: 16px;
+}
+
+.small {
+  margin-top: 10px;
+  font-size: 0.9375rem;
+  text-align: center;
+}
+
+.faucet {
+  margin-top: 8px;
+}

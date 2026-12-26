@@ -1,0 +1,116 @@
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 44px;
+  margin-bottom: 6px;
+}
+
+.total {
+  padding-bottom: 0.12em;
+  font: 700 2rem / 1.1 var(--sign);
+}
+
+.list {
+  border-top: 1px solid var(--line);
+}
+
+.group {
+  margin: 28px 0 10px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+
+/* The colour reaches a little past the text, so the text stays in line with the heading. */
+button.row:hover {
+  background: var(--wash);
+  box-shadow:
+    -12px 0 var(--wash),
+    12px 0 var(--wash);
+}
+
+.names {
+  flex: 1;
+  min-width: 0;
+}
+
+.symbol {
+  display: block;
+  font: 700 1.25rem / 1.2 var(--sign);
+}
+
+.soft {
+  display: block;
+  overflow: hidden;
+  color: var(--soft);
+  font-size: 0.9375rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.numbers {
+  text-align: right;
+}
+
+.amount {
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.empty {
+  max-width: 44ch;
+}
+
+.hidden {
+  margin-top: 16px;
+}
+
+.hidden summary {
+  display: inline-block;
+  padding-block: 10px;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.hidden p {
+  max-width: 48ch;
+  margin-block: 4px 14px;
+}
+
+.row[data-loading] {
+  animation: wait 1.2s steps(2) infinite;
+  animation-delay: calc(var(--index, 0) * 150ms);
+}
+
+.blankTile {
+  width: 44px;
+  height: 44px;
+  background: var(--line);
+}
+
+.blankText {
+  width: 45%;
+  height: 16px;
+  background: var(--line);
+}
+
+@keyframes wait {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row[data-loading] {
+    animation: none;
+  }
+}

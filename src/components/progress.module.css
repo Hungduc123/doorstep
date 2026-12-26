@@ -1,0 +1,71 @@
+.progress h2:focus {
+  outline: none;
+}
+
+.what {
+  margin-top: 6px;
+  font-size: 1.25rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.progress ol {
+  margin-top: 24px;
+}
+
+.step {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 14px;
+  padding-block: 14px;
+  border-top: 1px solid var(--line);
+  font-weight: 600;
+}
+
+.step:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+.step p {
+  margin-top: 4px;
+  font-weight: 400;
+}
+
+.step [role="group"] {
+  margin-top: 14px;
+}
+
+.step[data-state="next"] {
+  color: var(--soft);
+  font-weight: 400;
+}
+
+.mark {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-top: -2px;
+}
+
+.step[data-state="done"] .mark {
+  background: var(--ink);
+  color: #fff;
+}
+
+.step[data-state="failed"] .mark {
+  background: var(--stop);
+  color: #fff;
+}
+
+.step[data-state="next"] .mark {
+  border: 1.5px solid var(--line);
+}
+
+.after {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+  margin-top: 24px;
+}

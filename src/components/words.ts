@@ -1,0 +1,116 @@
+import type { Change, Finding } from "@/wallet/check";
+import { formatAmount } from "@/wallet/amount";
+import { differences, type KnownAddress } from "@/wallet/address";
+import { coinOf, networkById, type NetworkId } from "@/wallet/networks";
+import type { TransferDraft } from "@/wallet/transfer";
+
+/** The name that the app itself gives to the person's own address. */
+export const YOU = "You";
+
+export function whose({ name }: KnownAddress): string {
+  if (name === null) return "the address you sent to before";
+  return name === YOU ? "your own address" : `${name}’s address`;
+}
+
+export const formatCoins = (chainId: NetworkId, value: bigint) =>
+  `${formatAmount(value, coinOf(chainId).decimals, 8)} ${coinOf(chainId).symbol}`;
+
+/** Every finding in plain words: what is going on, and what it means for the person. */
+export function describe(finding: Finding, draft: TransferDraft, recipient: string): { title: string; detail: string } {
+  const { symbol, decimals, chainId, address } = draft.token;
+  const network = networkById(chainId).name;
+  const coin = coinOf(chainId).symbol;
+
+  switch (finding.id) {
+    case "refused":
+      return describeRefusal(finding.refusal, symbol, address === null);
+    case "nothing-arrives":
+      return {
+        title: "Nothing would arrive",
+        detail: `The token says that the transfer worked, but no ${symbol} moves.`,
+      };
+    case "no-money-for-fee":
+      return {
+        title: `Not enough ${coin} for the fee`,
+        detail: `Fees on ${network} are paid in ${coin}. You need about ${formatCoins(chainId, finding.missing)} more there.`,
+      };
+    case "nobody-there":
+      return { title: "Nobody owns this address", detail: `Any ${symbol} sent here is lost for good.` };
+    case "token-contract":
+      return {
+        title: `This is the ${symbol} contract itself`,
+        detail: "It belongs to the token, not to a person. What you send here usually cannot be recovered.",
+      };
+    case "look-alike": {
+      const count = differences(draft.to, finding.known.address).filter(Boolean).length;
+      return {
+        title: `This is not ${whose(finding.known)}`,
+        detail: `Both ends are the same, but ${count} characters in between are different. Scammers make addresses like this and hope that you copy the wrong one.`,
+      };
+    }
+    case "less-arrives": {
+      const percent = Number(((draft.amount - finding.arrives) * 1000n) / draft.amount) / 10 || "less than 0.1";
+      return {
+        title: `Only ${formatAmount(finding.arrives, decimals)} ${symbol} would arrive`,
+        detail: `This token keeps ${percent}% of every transfer.`,
+      };
+    }
+    case "contract":
+      return finding.level === "note"
+        ? { title: "This address is a contract", detail: "It is a program, not a personal wallet." }
+        : {
+            title: "This address is a contract",
+            detail: `Tokens can get stuck in a contract that was not made for them. Only continue if you know that it accepts ${symbol}.`,
+          };
+    case "yourself":
+      return { title: "This is your own address", detail: "Only the fee would be spent." };
+    case "unused-address":
+      return {
+        title: `This address has never been used on ${network}`,
+        detail: `Ask ${recipient} if ${network} is the right network.`,
+      };
+    case "no-coins-left":
+      return {
+        title: `This leaves you almost no ${coin} on ${network}`,
+        detail: `You need some ${coin} to pay the fee of your next transfer there.`,
+      };
+    case "worked-out":
+      return {
+        title: "These balances are an estimate",
+        detail: `${network} accepts this transfer but could not show the result, so the numbers are worked out from the amount.`,
+      };
+  }
+}
+
+function describeRefusal(
+  { kind, words }: Extract<Finding, { id: "refused" }>["refusal"],
+  symbol: string,
+  isCoin: boolean,
+): { title: string; detail: string } {
+  const title = "This transfer would fail";
+  switch (kind) {
+    case "balance":
+      return { title, detail: `You do not have this much ${symbol} any more.` };
+    case "paused":
+      return { title, detail: `Whoever runs ${symbol} has stopped all transfers for now.` };
+    case "blocked":
+      return { title, detail: `${symbol} has blocked your address or the one you are sending to.` };
+    case "no-reason":
+      return {
+        title,
+        detail: isCoin
+          ? `This address does not accept ${symbol}. You would only lose the fee.`
+          : "The network refuses it and gives no reason. You would only lose the fee.",
+      };
+    case "other":
+      return { title, detail: `The token gives this reason: “${words}”. You would only lose the fee.` };
+  }
+}
+
+const CHANGES: Record<Change, string> = {
+  "new-warning": "There is a new warning.",
+  "less-arrives": "Less would arrive.",
+  "higher-fee": "The fee went up.",
+};
+
+export const describeChanges = (changes: readonly Change[]) => changes.map((change) => CHANGES[change]).join(" ");

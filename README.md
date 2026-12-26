@@ -1,0 +1,91 @@
+# Doorstep
+
+A small Ethereum wallet for the browser. It shows your tokens, sends them, and tries out every transfer before you sign it.
+
+![Your tokens on the left, the person you send to on the right. Each side has its own floor tiles.](docs/doorstep.png)
+
+## Every address has its own tiles
+
+Many old houses in Vietnam have patterned cement tiles on the floor, called _gạch bông_. You know a friend's house by the tiles at the door.
+
+Doorstep does the same for addresses. It draws a tile from a hash of the whole address, so the same address always has the same tiles. Your side of the screen takes its colours from your tiles. The other side takes them from the person you send to.
+
+This helps against a common scam. Wallets shorten addresses to their first and last characters. Scammers make addresses that match there, and hope that you copy the wrong one from your history. In Doorstep half of the screen then looks different, and the app shows which characters do not match.
+
+![A warning that the address only looks like Mai's, with both addresses under each other](docs/look-alike.png)
+
+## Try it
+
+You need Node.js 22.12 or newer.
+
+```sh
+npm install
+npm run dev
+```
+
+Open http://localhost:3000. You see an example wallet that cannot reach any network. The **Try** menu has five transfers, and four of them have something wrong with them.
+
+To use your own wallet:
+
+1. Copy `.env.example` to `.env.local`.
+2. Put your [Alchemy](https://dashboard.alchemy.com) key in it.
+3. Start the app again and press **Connect wallet**.
+
+If a network is missing, open your app in the Alchemy dashboard and check that the network is switched on there.
+
+Sending works on Sepolia and Base Sepolia only, unless you set `NEXT_PUBLIC_ALLOW_MAINNET=true`. Test ETH is free at the [Alchemy faucets](https://www.alchemy.com/faucets).
+
+## What it checks
+
+| Before you sign | What Doorstep does |
+| --- | --- |
+| The transfer would fail | Does not send it, and gives the reason of the token contract |
+| There is no ETH for the fee | Does not send it, and says how much is missing |
+| Nobody owns the address, or it is the token's own contract | Does not send it |
+| The address only looks like one you know | Shows the difference and offers the right address |
+| The token keeps a part of every transfer | Shows how much arrives, and asks if that is fine |
+| The address is a contract that you have not saved | Asks if it accepts this token |
+| The address was never used, it is your own, or you have no ETH left after this | Tells you |
+
+The balances before and after come from the network. [`readFacts`](src/wallet/facts.ts) runs the transfer with `eth_simulateV1`, which nobody has to sign, and reads both balances in the same call. If a network does not have that method, Doorstep makes a normal call instead and says that the balances are an estimate.
+
+The wallet gets [the same request](src/wallet/transfer.ts) that was checked. The check also runs once more before the wallet opens. If the result got worse in the meantime, Doorstep stops and shows the new one.
+
+After you sign, Doorstep [follows the nonce](src/wallet/track.ts) and not only the hash. So it knows when you speed up or cancel a transfer in your wallet, even if you close the page in between.
+
+## Decisions
+
+**The Alchemy key stays on the server.** The browser talks to two routes of its own site. The [RPC route](src/server/rpc-policy.ts) only passes on methods that read. It does not accept signed transactions, because your wallet sends those itself.
+
+**The page cannot talk to anyone else.** A strict [security policy](src/proxy.ts) blocks scripts that do not belong to the page and requests to other sites.
+
+**Names of tokens are not trusted.** Anyone can make a token with any name. Doorstep removes invisible characters, shows no logos, and puts tokens without a price in a separate list.
+
+**A tile is not proof.** There are about four million of them. That makes a good fake much harder to find, not impossible. For this reason the app always compares the full address too.
+
+**One screen, two wallets.** The example and a connected wallet implement [the same interface](src/wallet/source.ts). They go through the same check and the same steps, so what you see in the example is what you get with your own wallet.
+
+## Tests
+
+```sh
+npm test            # logic, server routes, and real transfers on a local network
+npm run test:e2e    # the finished app in Chrome, with a wallet
+npm run check       # all of it, plus lint and types
+```
+
+- The network tests run on [Anvil](https://getfoundry.sh/anvil/overview), a real EVM on your machine, with tokens that misbehave in the ways real tokens do.
+- The browser tests use a wallet that announces itself like any other and really sends. They also cover speeding up, cancelling, switching networks and closing the page halfway.
+- Every browser test fails if the page logs an error, contacts another site, or receives the Alchemy key.
+- Install the browser once with `npx playwright install chromium`.
+
+## Not included
+
+- Names such as `mai.eth`, swaps, NFTs and the full history of an address
+- WalletConnect, which needs a project ID of your own
+- A rate limit for the two API routes, which a public site should have
+
+## Built with
+
+Next.js 16, React 19, wagmi 3, viem 2 and TanStack Query. The headings use Phudu by Dương Trần, which is inspired by the hand-lettered signs of old Vietnam. The other two typefaces are Familjen Grotesk and Atkinson Hyperlegible Mono.
+
+[MIT licence](LICENSE)

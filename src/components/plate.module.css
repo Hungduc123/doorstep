@@ -1,0 +1,76 @@
+.plate {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-content: center;
+  align-items: center;
+  column-gap: 12px;
+  width: calc(4 * var(--tile));
+  max-width: calc(100vw - 2 * var(--edge));
+  height: var(--tile);
+  padding-inline: 18px 12px;
+  background: var(--ink);
+  color: #fff;
+}
+
+/* The white line that enamel signs have, just inside the edge. */
+.plate::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border: 1.5px solid currentColor;
+  pointer-events: none;
+}
+
+.name {
+  font: 700 1.375rem / 1.1 var(--sign);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.address {
+  grid-row: 2;
+  font: 400 0.875rem / 1.4 var(--mono);
+}
+
+.plate button {
+  grid-area: 1 / 2 / span 2;
+}
+
+@media (max-width: 1119px) {
+  .plate {
+    width: calc(5 * var(--tile));
+  }
+}
+
+.long {
+  display: none;
+}
+
+.full {
+  display: block;
+  font: 400 0.875rem / 1.4 var(--mono);
+}
+
+.secondLine {
+  display: block;
+  padding-left: 3ch;
+}
+
+@media (min-width: 560px) {
+  .plate[data-full] {
+    grid-template-columns: minmax(0, 1fr) auto;
+    width: calc(6 * var(--tile));
+    padding-inline: 18px;
+  }
+
+  .plate[data-full] .short {
+    display: none;
+  }
+
+  .plate[data-full] .long {
+    display: inline;
+    grid-area: 1 / 2;
+  }
+}

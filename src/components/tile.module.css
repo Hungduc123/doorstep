@@ -1,0 +1,19 @@
+.tile {
+  flex: none;
+  display: inline-block;
+  width: var(--size);
+  height: var(--size);
+  background: var(--tile-image) 0 0 / 100%;
+}
+
+.tile[data-size="small"] {
+  --size: 28px;
+}
+
+.tile[data-size="medium"] {
+  --size: 44px;
+}
+
+.tile[data-size="large"] {
+  --size: 72px;
+}

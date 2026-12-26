@@ -1,0 +1,168 @@
+import { type Address, createPublicClient, custom, encodeFunctionData, erc20Abi, http, parseEther, type PublicClient, parseUnits } from "viem";
+import { baseSepolia } from "viem/chains";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { judge } from "@/wallet/check";
+import { readFacts } from "@/wallet/facts";
+import type { Token } from "@/wallet/token";
+import type { TransferDraft } from "@/wallet/transfer";
+import { type Chain, people, startChain } from "../support/chain";
+import { stubborn, testLiar, testSilent, testToll, testUSD, testWrapper } from "../support/contracts";
+
+const { alice, bob } = people;
+const usd = (amount: string) => parseUnits(amount, 6);
+
+let chain: Chain;
+let client: PublicClient;
+/** The same network, but without eth_simulateV1, like some providers. */
+let plainClient: PublicClient;
+let usdc: Address, toll: Address, silent: Address, liar: Address, silentWrapper: Address, stubbornContract: Address;
+
+beforeAll(async () => {
+  chain = await startChain(8611);
+  const plainChain = { ...baseSepolia, contracts: undefined };
+  client = createPublicClient({ chain: plainChain, transport: http(chain.url) }) as PublicClient;
+  plainClient = createPublicClient({
+    chain: plainChain,
+    transport: custom({
+      request: ({ method, params }) => {
+        if (method === "eth_simulateV1") throw Object.assign(new Error("the method does not exist"), { code: -32601 });
+        return client.request({ method, params } as never);
+      },
+    }),
+  }) as PublicClient;
+
+  usdc = await chain.deploy(testUSD);
+  toll = await chain.deploy(testToll);
+  silent = await chain.deploy(testSilent);
+  liar = await chain.deploy(testLiar);
+  silentWrapper = await chain.deploy(testWrapper);
+  stubbornContract = await chain.deploy(stubborn);
+  await chain.write(usdc, "mint", [alice, usd("1000")]);
+  await chain.write(silent, "mint", [alice, usd("1000")]);
+  await chain.write(toll, "mint", [alice, parseEther("1000")]);
+});
+afterAll(() => chain?.stop());
+
+const token = (address: Address | null, decimals = 6): Token => ({
+  chainId: 84532,
+  address,
+  symbol: "TEST",
+  name: "Test",
+  decimals,
+  balance: 0n,
+  price: null,
+});
+const draft = (address: Address | null, amount: bigint, to: Address = bob): TransferDraft => ({
+  from: alice,
+  to,
+  token: token(address),
+  amount,
+});
+
+describe.each([
+  ["with a trial run on the network", () => client, "tried"],
+  ["without one", () => plainClient, "worked-out"],
+] as const)("readFacts %s", (_name, pick, source) => {
+  it("predicts a token transfer", async () => {
+    const facts = await readFacts(pick(), draft(usdc, usd("250")));
+    expect(facts).toMatchObject({
+      source,
+      refusal: null,
+      sender: { before: usd("1000"), after: usd("750") },
+      recipient: { before: 0n, after: usd("250"), isContract: false, isUsed: false },
+      coins: parseEther("10000"),
+    });
+    expect(facts.fee).toBeGreaterThan(0n);
+    expect(facts.fee).toBeLessThan(parseEther("0.001"));
+  });
+
+  it("predicts a transfer of ETH", async () => {
+    const facts = await readFacts(pick(), draft(null, parseEther("1")));
+    expect(facts).toMatchObject({
+      source,
+      refusal: null,
+      sender: { before: parseEther("10000"), after: parseEther("9999") },
+      recipient: { before: parseEther("10000"), after: parseEther("10001"), isUsed: true },
+    });
+  });
+
+  it("copes with a token that returns nothing", async () => {
+    const facts = await readFacts(pick(), draft(silent, usd("10")));
+    expect(facts).toMatchObject({ refusal: null, recipient: { before: 0n, after: usd("10") } });
+  });
+
+  it("explains why a transfer would fail", async () => {
+    const tooMuch = await readFacts(pick(), draft(usdc, usd("1001")));
+    expect(tooMuch.refusal).toEqual({ kind: "balance", words: "ERC20: transfer amount exceeds balance" });
+    expect(tooMuch.sender).toEqual({ before: usd("1000"), after: usd("1000") });
+
+    await chain.write(usdc, "setPaused", [true]);
+    expect((await readFacts(pick(), draft(usdc, 1n))).refusal).toEqual({ kind: "paused", words: "Pausable: paused" });
+    await chain.write(usdc, "setPaused", [false]);
+
+    await chain.write(usdc, "setBlacklisted", [bob, true]);
+    expect((await readFacts(pick(), draft(usdc, 1n))).refusal).toMatchObject({ kind: "blocked" });
+    await chain.write(usdc, "setBlacklisted", [bob, false]);
+  });
+
+  it("works out a reason when the contract gives none", async () => {
+    const facts = await readFacts(pick(), draft(silentWrapper, parseEther("1")));
+    expect(facts.refusal).toEqual({ kind: "balance" });
+  });
+
+  it("notices a contract that refuses ETH", async () => {
+    const facts = await readFacts(pick(), draft(null, 1n, stubbornContract));
+    expect(facts).toMatchObject({ refusal: { kind: "no-reason" }, recipient: { isContract: true } });
+  });
+
+  it("notices when there is not enough ETH", async () => {
+    const facts = await readFacts(pick(), draft(null, parseEther("20000")));
+    expect(facts.refusal).toMatchObject({ kind: "balance" });
+  });
+});
+
+describe("only a trial run can show", () => {
+  it("that a token keeps a part for itself", async () => {
+    const sending = draft(toll, parseEther("100"));
+    const facts = await readFacts(client, sending);
+    expect(facts.recipient).toMatchObject({ before: 0n, after: parseEther("95") });
+    expect(judge(sending, facts, [])[0]).toMatchObject({ id: "less-arrives", arrives: parseEther("95") });
+  });
+
+  it("that a token says yes and does nothing", async () => {
+    const sending = draft(liar, parseEther("1"));
+    expect(judge(sending, await readFacts(client, sending), [])[0]).toMatchObject({ id: "nothing-arrives" });
+  });
+});
+
+it("matches what really happens", async () => {
+  const sending = draft(usdc, usd("40"));
+  const facts = await readFacts(client, sending);
+  const before = await client.getBalance({ address: alice });
+  const hash = await chain.client.sendTransaction({
+    account: alice,
+    to: usdc,
+    data: encodeFunctionData({ abi: erc20Abi, functionName: "transfer", args: [bob, usd("40")] }),
+  });
+  await chain.client.waitForTransactionReceipt({ hash });
+
+  const balanceOf = (owner: Address) =>
+    client.readContract({ address: usdc, abi: erc20Abi, functionName: "balanceOf", args: [owner] });
+  expect(await balanceOf(alice)).toBe(facts.sender.after);
+  expect(await balanceOf(bob)).toBe(facts.recipient.after);
+  const paid = before - (await client.getBalance({ address: alice }));
+  expect(paid).toBeGreaterThan(0n);
+  expect(paid).toBeLessThanOrEqual(facts.fee);
+});
+
+it("treats an account with a delegation as a person, not as a contract", async () => {
+  const delegated: Address = "0x00000000000000000000000000000000000Fee1D";
+  await chain.client.setCode({ address: delegated, bytecode: `0xef0100${usdc.slice(2)}` });
+  const facts = await readFacts(client, draft(usdc, 1n, delegated));
+  expect(facts.recipient.isContract).toBe(false);
+});
+
+it("does not hide a network that is down behind a warning", async () => {
+  const dead = createPublicClient({ chain: baseSepolia, transport: http("http://127.0.0.1:1", { retryCount: 0 }) });
+  await expect(readFacts(dead as PublicClient, draft(usdc, 1n))).rejects.toThrow();
+});

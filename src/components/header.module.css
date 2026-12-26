@@ -1,0 +1,39 @@
+.header {
+  display: flex;
+  align-items: center;
+  gap: 8px 20px;
+  width: 100%;
+  max-width: calc(18 * var(--tile));
+  min-height: 64px;
+  margin-inline: auto;
+}
+
+.wordmark {
+  font: 800 2rem / 1 var(--sign);
+}
+
+.line {
+  flex: 1;
+  padding-top: 5px;
+}
+
+@media (max-width: 1119px) {
+  .header {
+    max-width: none;
+    padding-inline: var(--edge);
+  }
+
+  .wordmark {
+    font-size: 1.75rem;
+  }
+}
+
+@media (max-width: 559px) {
+  .header {
+    justify-content: space-between;
+  }
+
+  .line {
+    display: none;
+  }
+}

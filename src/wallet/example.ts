@@ -1,0 +1,169 @@
+import { type Address, type Hash, isAddressEqual, keccak256, parseUnits, stringToHex, UserRejectedRequestError } from "viem";
+import type { SavedAddress } from "./address";
+import type { TransferFacts } from "./check";
+import { coinOf, type NetworkId } from "./networks";
+import type { Wallet } from "./source";
+import { createStore, type Store } from "./store";
+import { type Token, tokenKey } from "./token";
+import type { Landing } from "./track";
+import type { TransferDraft } from "./transfer";
+
+/**
+ * A wallet to try without connecting one. Addresses, balances and prices are
+ * made up, except for the contract addresses of well-known tokens. It answers
+ * the same questions as a real wallet, so it goes through the same check and the
+ * same steps. It cannot reach any network.
+ */
+export type ExampleWallet = Wallet & {
+  kind: "example";
+  /** The transfer that is waiting for an answer, if any. */
+  request: Store<TransferDraft | null>;
+  answer(answer: Answer): void;
+};
+
+/** What the person does in the wallet, and what the network does after that. */
+export type Answer = "approve" | "decline" | "fail" | "speed-up" | "cancel";
+
+const OWNER: Address = "0x82c42AAf30665C64470129f8c6b2e90E52E4a603";
+const MAI: Address = "0x9f91DA9b434813122606F5E8961296a80622dA61";
+const NOT_MAI: Address = "0x9f91C721a4400Ac4C0096d506E352580da33dA61";
+const DAD: Address = "0xE2bAf289cf7674D4c4A21Ba27c482fA9EaBcde28";
+const EXCHANGE: Address = "0x73C9347B0276fa834Bc9ECA61dF8fF512bCd01Cc";
+const STUBBORN_CONTRACT: Address = "0x30B7836f6019acc11eBf7258285e2a3AC08fbe26";
+
+export const exampleAddresses: SavedAddress[] = [
+  { name: "Mai", address: MAI },
+  { name: "Dad", address: DAD },
+  { name: "Exchange", address: EXCHANGE },
+];
+
+const token = (
+  chainId: NetworkId,
+  address: Address | null,
+  symbol: string,
+  name: string,
+  decimals: number,
+  balance: string,
+  price: number | null,
+): Token => ({ chainId, address, symbol, name, decimals, balance: parseUnits(balance, decimals), price });
+
+const ETH_BASE = token(8453, null, "ETH", "Ether", 18, "0.0312", 3330);
+const USDC_BASE = token(8453, "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", "USDC", "USD Coin", 6, "1250", 1);
+const TOLL_BASE = token(8453, "0xd9e9C9594Fa3cC73F1e38206fC1cc63bD761cE8c", "TOLL", "Tollgate", 18, "5400", 0.012);
+const ARB = token(42161, "0x912CE59144191C1204E64559FE8253a0e49E6548", "ARB", "Arbitrum", 18, "320.75", 0.41);
+
+const HOLDINGS: readonly Token[] = [
+  token(1, null, "ETH", "Ether", 18, "0.8421", 3330),
+  USDC_BASE,
+  token(1, "0x514910771AF9Ca656af840dff83E8264EcF986CA", "LINK", "Chainlink", 18, "41.5", 14.76),
+  ARB,
+  ETH_BASE,
+  TOLL_BASE,
+  token(8453, "0x2a7e1337592Eb2baA68b182062416A5d8343a9BE", "USDC", "USD Coin", 6, "90000", null),
+  token(8453, "0x5560dDd04bE78E15223C9cD19a129e942A5d9dE1", "FREE", "Claim your reward", 18, "1", null),
+];
+
+/** Transfers worth trying, in the order of the menu. */
+export const exampleCases = [
+  { name: "All is well", token: tokenKey(USDC_BASE), amount: "250", to: MAI },
+  { name: "An address that only looks like Mai’s", token: tokenKey(USDC_BASE), amount: "250", to: NOT_MAI },
+  { name: "A token that keeps a cut", token: tokenKey(TOLL_BASE), amount: "100", to: DAD },
+  { name: "A contract that refuses ETH", token: tokenKey(ETH_BASE), amount: "0.01", to: STUBBORN_CONTRACT },
+  { name: "No ETH to pay the fee", token: tokenKey(ARB), amount: "50", to: EXCHANGE },
+] as const;
+
+const FEES: Partial<Record<NetworkId, string>> = { 1: "0.000093", 8453: "0.0000021", 42161: "0.0000034" };
+const TOLL_PERCENT = 5n;
+
+export function createExampleWallet(landingDelay = 2_500): ExampleWallet {
+  const owned = new Map(HOLDINGS.map((held) => [tokenKey(held), held.balance]));
+  /** What other people hold. Mai starts with a little, so that "before" is not zero. */
+  const received = new Map<string, bigint>([[`${tokenKey(USDC_BASE)}>${MAI}`, parseUnits("75", 6)]]);
+  const request = createStore<TransferDraft | null>(null);
+  const outcomes = new Map<Hash, { draft: TransferDraft; answer: Answer }>();
+  let settle: { approve(answer: Answer): void; decline(): void } | null = null;
+  let count = 0;
+
+  const tokens = () => ({
+    tokens: HOLDINGS.map((held) => ({ ...held, balance: owned.get(tokenKey(held))! })).filter(
+      (held) => held.balance > 0n,
+    ),
+    unavailable: [],
+  });
+
+  const facts = (draft: TransferDraft): TransferFacts => {
+    const { token: sending, to, amount } = draft;
+    const { decimals } = coinOf(sending.chainId);
+    const isCoin = sending.address === null;
+    const isContract = [STUBBORN_CONTRACT, ...HOLDINGS.flatMap((held) => held.address ?? [])].some((contract) =>
+      isAddressEqual(contract, to),
+    );
+    const refused = isCoin && isContract;
+    const moved = refused || isAddressEqual(to, OWNER) ? 0n : amount;
+    const arrives = sending.address === TOLL_BASE.address ? (moved * (100n - TOLL_PERCENT)) / 100n : moved;
+    const sender = owned.get(tokenKey(sending)) ?? 0n;
+    const recipient = received.get(`${tokenKey(sending)}>${to}`) ?? 0n;
+    return {
+      refusal: refused ? { kind: "no-reason" } : null,
+      source: "tried",
+      sender: { before: sender, after: sender - moved },
+      recipient: { before: recipient, after: recipient + arrives, isContract, isUsed: true },
+      fee: parseUnits(FEES[sending.chainId] ?? "0.0001", decimals),
+      coins: owned.get(tokenKey({ chainId: sending.chainId, address: null })) ?? 0n,
+    };
+  };
+
+  const deliver = (draft: TransferDraft) => {
+    const { sender, recipient } = facts(draft);
+    owned.set(tokenKey(draft.token), sender.after);
+    received.set(`${tokenKey(draft.token)}>${draft.to}`, recipient.after);
+  };
+
+  return {
+    kind: "example",
+    name: "Example wallet",
+    address: OWNER,
+    ready: { tokens, facts },
+    readTokens: async () => tokens(),
+    readFacts: async (draft) => facts(draft),
+    async readSpendable(held) {
+      if (held.address !== null) return held.balance;
+      const fee = parseUnits(FEES[held.chainId] ?? "0.0001", held.decimals) * 2n;
+      return held.balance > fee ? held.balance - fee : 0n;
+    },
+    switchTo: async () => {},
+
+    request,
+    sign(draft) {
+      request.set(() => draft);
+      return new Promise((resolve, reject) => {
+        settle = {
+          approve(answer) {
+            const hash = keccak256(stringToHex(`example ${++count}`));
+            outcomes.set(hash, { draft, answer });
+            resolve(hash);
+          },
+          decline: () => reject(new UserRejectedRequestError(new Error("Declined in the example wallet"))),
+        };
+      });
+    },
+    answer(answer) {
+      if (answer === "decline") settle?.decline();
+      else settle?.approve(answer);
+      settle = null;
+      request.set(() => null);
+    },
+
+    async waitForLanding(_chainId, { hash }, { signal }): Promise<Landing> {
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(resolve, landingDelay);
+        signal.addEventListener("abort", () => (clearTimeout(timer), reject(signal.reason)), { once: true });
+      });
+      const { draft, answer } = outcomes.get(hash)!;
+      if (answer === "cancel") return { status: "cancelled", hash };
+      if (answer === "fail") return { status: "failed", hash };
+      deliver(draft);
+      return { status: "confirmed", hash: answer === "speed-up" ? keccak256(hash) : hash };
+    },
+  };
+}

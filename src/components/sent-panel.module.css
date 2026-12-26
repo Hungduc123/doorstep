@@ -1,0 +1,45 @@
+.panel {
+  margin-top: 40px;
+}
+
+.empty {
+  margin-top: 8px;
+  color: var(--soft);
+}
+
+.list {
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.what {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.when {
+  display: block;
+  color: var(--soft);
+  font-size: 0.9375rem;
+}
+
+.status {
+  font-weight: 600;
+}
+
+.status[data-status="confirmed"] {
+  color: var(--good);
+}
+
+.status[data-status="failed"] {
+  color: var(--stop);
+}

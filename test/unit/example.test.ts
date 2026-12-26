@@ -1,0 +1,87 @@
+import { getAddress, UserRejectedRequestError } from "viem";
+import { describe, expect, it } from "vitest";
+import { differences, readAddress } from "@/wallet/address";
+import { judge } from "@/wallet/check";
+import { type Answer, createExampleWallet, exampleAddresses, exampleCases } from "@/wallet/example";
+import { readAmount } from "@/wallet/amount";
+import { requestOf, sentTransfer } from "@/wallet/sent";
+import { tokenKey } from "@/wallet/token";
+import type { TransferDraft } from "@/wallet/transfer";
+
+const wallet = createExampleWallet(0);
+
+const draftOf = ({ token, amount, to }: (typeof exampleCases)[number]): TransferDraft => {
+  const found = wallet.ready!.tokens().tokens.find((candidate) => tokenKey(candidate) === token)!;
+  const value = readAmount(amount, found.decimals);
+  if (!value.ok) throw new Error("The example has an amount that cannot be read");
+  return { from: wallet.address, to, token: found, amount: value.value };
+};
+
+it("uses addresses with a correct checksum", () => {
+  const all = [
+    wallet.address,
+    ...exampleAddresses.map(({ address }) => address),
+    ...exampleCases.map(({ to }) => to),
+    ...wallet.ready!.tokens().tokens.flatMap(({ address }) => address ?? []),
+  ];
+  for (const address of all) expect(readAddress(address)).toEqual({ ok: true, address: getAddress(address) });
+});
+
+it("shows in every example what its name promises", async () => {
+  const results = await Promise.all(
+    exampleCases.map(async (entry) => {
+      const draft = draftOf(entry);
+      const findings = judge(draft, await wallet.readFacts(draft), exampleAddresses);
+      return [entry.name, ...findings.map(({ id }) => id)];
+    }),
+  );
+  expect(results).toEqual([
+    ["All is well"],
+    ["An address that only looks like Mai’s", "look-alike"],
+    ["A token that keeps a cut", "less-arrives"],
+    ["A contract that refuses ETH", "refused", "contract"],
+    ["No ETH to pay the fee", "no-money-for-fee"],
+  ]);
+});
+
+it("has a look-alike that matches at both ends and nowhere near the middle", () => {
+  const differs = differences(exampleCases[0].to, exampleCases[1].to);
+  expect(differs.slice(0, 4).concat(differs.slice(-4))).not.toContain(true);
+  expect(differs.filter(Boolean).length).toBeGreaterThan(25);
+});
+
+describe("sending", () => {
+  const send = async (answer: Answer) => {
+    const example = createExampleWallet(0);
+    const draft = draftOf(exampleCases[0]);
+    const signing = example.sign(draft);
+    expect(example.request.get()).toEqual(draft);
+    example.answer(answer);
+    const hash = await signing;
+    const sent = sentTransfer(draft, hash, 0);
+    const landing = await example.waitForLanding(8453, requestOf(sent), {
+      signal: new AbortController().signal,
+      onNonce: () => {},
+    });
+    const usdc = example.ready!.tokens().tokens.find((token) => tokenKey(token) === tokenKey(draft.token))!;
+    return { hash, landing, balance: usdc.balance };
+  };
+
+  it("moves the money only when the transfer lands", async () => {
+    expect(await send("approve")).toMatchObject({ landing: { status: "confirmed" }, balance: 1_000_000_000n });
+    expect(await send("fail")).toMatchObject({ landing: { status: "failed" }, balance: 1_250_000_000n });
+    expect(await send("cancel")).toMatchObject({ landing: { status: "cancelled" }, balance: 1_250_000_000n });
+  });
+
+  it("gives a sped-up transfer a new hash", async () => {
+    const { hash, landing, balance } = await send("speed-up");
+    expect(landing.status).toBe("confirmed");
+    expect(landing.hash).not.toBe(hash);
+    expect(balance).toBe(1_000_000_000n);
+  });
+
+  it("declines the way a real wallet does", async () => {
+    await expect(send("decline")).rejects.toBeInstanceOf(UserRejectedRequestError);
+  });
+});
+

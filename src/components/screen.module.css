@@ -1,0 +1,111 @@
+/*
+ * Everything hangs on one grid of floor tiles that starts where the two sides
+ * meet. A side is nine tiles wide: eight for content and one next to the middle.
+ */
+.screen {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--wall);
+  color: var(--ink);
+}
+
+.sides {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--ink);
+  --soft: color-mix(in oklab, var(--ink) 80%, var(--ground));
+  --line: color-mix(in oklab, var(--ink) 24%, var(--ground));
+  --wash: color-mix(in oklab, var(--ink) 7%, var(--ground));
+}
+
+.mine {
+  --ground: var(--sheet);
+}
+
+.theirs {
+  --ground: var(--wall);
+}
+
+.content {
+  flex: 1;
+  background: var(--ground);
+  padding: 24px var(--tile) 40px;
+}
+
+.content > * {
+  max-width: calc(8 * var(--tile));
+}
+
+.mine .content > * {
+  margin-left: auto;
+}
+
+.nobody {
+  font: 700 1.625rem / 1 var(--sign);
+}
+
+.views {
+  display: none;
+}
+
+/* On a phone there is room for one side at a time. */
+@media (max-width: 1119px) {
+  .sides {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .screen[data-view="tokens"] .theirs,
+  .screen[data-view="send"] .mine {
+    display: none;
+  }
+
+  .side {
+    flex: 1;
+  }
+
+  .content {
+    padding: 24px var(--edge) 112px;
+  }
+
+  .content > *,
+  .mine .content > * {
+    max-width: none;
+    margin-left: 0;
+  }
+
+  .views {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding-bottom: env(safe-area-inset-bottom);
+    background: var(--ink);
+  }
+
+  .views button {
+    min-height: 60px;
+    color: #fff;
+    font: 700 1.25rem / 1 var(--sign);
+  }
+
+  .views button[aria-current] {
+    background: var(--sheet);
+    color: var(--ink);
+    box-shadow: inset 0 3px var(--ink);
+  }
+
+  .views button:focus-visible {
+    outline-color: currentColor;
+    outline-offset: -8px;
+  }
+}

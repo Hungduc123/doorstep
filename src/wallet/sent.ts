@@ -1,0 +1,102 @@
+import { type Address, getAddress, type Hash, isAddress, isHash } from "viem";
+import type { SavedAddress } from "./address";
+import { isNetworkId, type NetworkId } from "./networks";
+import { createSavedStore } from "./store";
+import type { Token } from "./token";
+import type { Landing, SentRequest } from "./track";
+import { toRequest, type TransferDraft } from "./transfer";
+
+/** A transfer that left the wallet. Everything in it can be written as JSON. */
+export type SentTransfer = {
+  /** The first hash. It stays the same when the wallet replaces the transaction. */
+  id: Hash;
+  hash: Hash;
+  nonce?: number;
+  status: "pending" | Landing["status"];
+  sentAt: number;
+  from: Address;
+  to: Address;
+  amount: string;
+  token: Pick<Token, "chainId" | "address" | "symbol" | "decimals">;
+};
+
+export function sentTransfer(draft: TransferDraft, hash: Hash, sentAt: number): SentTransfer {
+  const { chainId, address, symbol, decimals } = draft.token;
+  return {
+    id: hash,
+    hash,
+    status: "pending",
+    sentAt,
+    from: draft.from,
+    to: draft.to,
+    amount: draft.amount.toString(),
+    token: { chainId, address, symbol, decimals },
+  };
+}
+
+/** The transaction as it was signed, rebuilt from what was saved. */
+export function requestOf(sent: SentTransfer): SentRequest {
+  const token = sent.token as Token;
+  return {
+    hash: sent.hash,
+    from: sent.from,
+    nonce: sent.nonce,
+    ...toRequest({ token, to: sent.to, amount: BigInt(sent.amount) }),
+  };
+}
+
+const MAX_SAVED = 50;
+
+export const addSent = (sent: SentTransfer) => (list: SentTransfer[]) => [sent, ...list].slice(0, MAX_SAVED);
+
+export const changeSent = (id: Hash, change: Partial<SentTransfer>) => (list: SentTransfer[]) =>
+  list.map((sent) => (sent.id === id ? { ...sent, ...change } : sent));
+
+export const saveAddress = (entry: SavedAddress) => (list: SavedAddress[]) => [
+  ...list.filter((other) => other.address !== entry.address),
+  entry,
+];
+
+export const forgetAddress = (address: Address) => (list: SavedAddress[]) =>
+  list.filter((entry) => entry.address !== address);
+
+export const savedAddresses = createSavedStore<SavedAddress[]>("doorstep.addresses", [], readAddresses);
+export const sentTransfers = createSavedStore<SentTransfer[]>("doorstep.sent", [], readSent);
+
+type Loose = Record<string, unknown>;
+const isObject = (value: unknown): value is Loose => typeof value === "object" && value !== null;
+const isPlainAddress = (value: unknown): value is Address =>
+  typeof value === "string" && isAddress(value, { strict: false });
+
+export function readAddresses(json: unknown): SavedAddress[] {
+  if (!Array.isArray(json)) return [];
+  return json.flatMap((entry) =>
+    isObject(entry) && typeof entry.name === "string" && isPlainAddress(entry.address)
+      ? [{ name: entry.name, address: getAddress(entry.address) }]
+      : [],
+  );
+}
+
+const STATUSES: readonly unknown[] = ["pending", "confirmed", "failed", "cancelled", "replaced"];
+
+export function readSent(json: unknown): SentTransfer[] {
+  if (!Array.isArray(json)) return [];
+  return json.filter((entry): entry is SentTransfer => {
+    if (!isObject(entry) || !isObject(entry.token)) return false;
+    const { token } = entry;
+    return (
+      [entry.id, entry.hash].every((hash) => typeof hash === "string" && isHash(hash)) &&
+      STATUSES.includes(entry.status) &&
+      typeof entry.sentAt === "number" &&
+      (entry.nonce === undefined || typeof entry.nonce === "number") &&
+      isPlainAddress(entry.from) &&
+      isPlainAddress(entry.to) &&
+      typeof entry.amount === "string" &&
+      /^\d+$/.test(entry.amount) &&
+      isNetworkId(token.chainId as NetworkId) &&
+      (token.address === null || isPlainAddress(token.address)) &&
+      typeof token.symbol === "string" &&
+      typeof token.decimals === "number"
+    );
+  });
+}

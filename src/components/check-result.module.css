@@ -1,0 +1,108 @@
+.result {
+  display: grid;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.checking {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.balances {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.balances th,
+.balances td {
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+}
+
+.balances th {
+  font-weight: 400;
+}
+
+.balances th[scope="row"] {
+  max-width: 12ch;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.balances thead th {
+  padding-block: 0 3px;
+  color: var(--soft);
+  font-size: 0.9375rem;
+}
+
+.balances td + td {
+  padding-left: 16px;
+}
+
+.comparison {
+  container-type: inline-size;
+  display: grid;
+  gap: 12px;
+}
+
+.comparison > div {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  column-gap: 14px;
+  align-items: start;
+}
+
+.comparison > div > span {
+  grid-row: span 2;
+}
+
+.comparison dt {
+  font-weight: 600;
+}
+
+.comparison dd {
+  display: flex;
+  gap: 0.7ch;
+  font: 400 0.9375rem / 1.6 var(--mono);
+}
+
+.groups {
+  display: grid;
+  grid-template-columns: repeat(10, auto);
+  column-gap: 0.6ch;
+}
+
+@container (max-width: 520px) {
+  .groups {
+    grid-template-columns: repeat(5, auto);
+    column-gap: 0.5ch;
+  }
+}
+
+/* On the smallest phones the address gets the full width, below its tile. */
+@container (max-width: 315px) {
+  .comparison > div > [data-size="large"] {
+    --size: 44px;
+    grid-row: auto;
+  }
+
+  .comparison dt {
+    align-self: center;
+  }
+
+  .comparison dd {
+    grid-column: 1 / -1;
+    margin-top: 6px;
+  }
+}
+
+.groups mark {
+  background: var(--care);
+  color: var(--on-care);
+}

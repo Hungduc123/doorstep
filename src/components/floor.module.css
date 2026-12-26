@@ -1,0 +1,76 @@
+/*
+ * Both floors start at the line where they meet, so whole tiles touch there.
+ * There are three rows. On a short screen --cut takes a part off the first and
+ * the last one, as if the tiles had been cut to fit along a wall.
+ */
+.floor {
+  position: relative;
+  height: calc((3 - 2 * var(--cut)) * var(--tile));
+  overflow: hidden;
+  background: var(--wall);
+}
+
+.row {
+  position: absolute;
+  top: calc((var(--row) - var(--cut)) * var(--tile));
+  width: calc(40 * var(--tile));
+  height: var(--tile);
+  background: var(--tile-image) 0 0 / var(--tile);
+}
+
+.floor[data-side="mine"] .row {
+  right: 0;
+}
+
+/* 40 tiles in 40 steps. The part you see on a laptop takes about a third of a second. */
+.row[data-laying] {
+  animation: lay 1.2s steps(40) backwards;
+  animation-delay: calc(var(--row) * 70ms);
+}
+
+@keyframes lay {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+/* A name plate covers whole tiles: from the ninth to the sixth, or from the second on. */
+.on {
+  position: absolute;
+  top: calc((1 - var(--cut)) * var(--tile));
+  display: flex;
+  align-items: center;
+  height: var(--tile);
+}
+
+.floor[data-side="mine"] .on {
+  right: calc(5 * var(--tile));
+}
+
+.floor[data-side="theirs"] .on {
+  left: var(--tile);
+}
+
+/* With one side on screen, the tiles line up with the edge of the text instead. */
+@media (max-width: 1119px) {
+  .floor .row,
+  .floor[data-side="mine"] .row {
+    right: auto;
+    left: calc(var(--edge) - var(--tile));
+  }
+
+  .floor .on,
+  .floor[data-side] .on {
+    right: auto;
+    left: var(--edge);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row[data-laying] {
+    animation: none;
+  }
+}

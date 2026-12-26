@@ -1,0 +1,46 @@
+.notice {
+  background: var(--sheet);
+  color: var(--ink);
+}
+
+.title {
+  display: flex;
+  gap: 10px;
+  padding: 10px 14px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.title svg {
+  flex: none;
+}
+
+.body {
+  display: grid;
+  gap: 12px;
+  padding: 12px 14px 14px;
+}
+
+/* Warnings look like road signs: a solid colour on top, plain words below. */
+.notice[data-level="stop"] .title {
+  background: var(--stop);
+  color: #fff;
+}
+
+.notice[data-level="confirm"] .title {
+  background: var(--care);
+  color: var(--on-care);
+}
+
+.notice[data-level="note"] {
+  background: none;
+}
+
+.notice[data-level="note"] .title {
+  padding: 0;
+  font-weight: 600;
+}
+
+.notice[data-level="note"] .body {
+  padding: 2px 0 0 30px;
+}
