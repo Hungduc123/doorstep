@@ -10,6 +10,7 @@ import { signIn } from "./sign-in";
 const LOCALHOST_PROJECT_ID = "b56e18d47c72ab683b10814fe9495694";
 const projectId = process.env.NEXT_PUBLIC_REOWN_PROJECT_ID || LOCALHOST_PROJECT_ID;
 
+const PHANTOM = "a797aa35c0fadbfc1a53e7f675162ed5226968b44a19ee3d24385c64d1d3c393";
 const TRUST_WALLET = "4622a2b2d6af1c9844944291e5e7351a6aa24cd7b23099efac1b2fd875da31a0";
 const METAMASK = "c57ca95b47569778a828d19178114f4db188b89b763c899ba0be274e97267d96";
 
@@ -49,7 +50,7 @@ export const appKit =
         siwx: signIn,
         themeMode: "light",
         themeVariables,
-        featuredWalletIds: [TRUST_WALLET, METAMASK],
+        featuredWalletIds: [PHANTOM, TRUST_WALLET, METAMASK],
         // Doorstep reads every network by itself, whichever one the wallet is on.
         allowUnsupportedChain: true,
         enableCoinbase: false,

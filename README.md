@@ -2,6 +2,8 @@
 
 A small Ethereum wallet for the browser. It shows your tokens, your NFTs and your history, sends tokens and NFTs, and tries out every transfer before you sign it.
 
+**[Open Doorstep](https://doorstep.ducpham6966.workers.dev)**, or go straight to [the example wallet](https://doorstep.ducpham6966.workers.dev/example), which needs no wallet of your own.
+
 ![Your tokens on the left, the person you send to on the right. Each side has its own floor tiles.](docs/doorstep.png)
 
 ## Every address has its own tiles
@@ -14,7 +16,7 @@ This helps against a common scam. Wallets shorten addresses to their first and l
 
 ![A warning that the address only looks like Mai's, with both addresses under each other](docs/look-alike.png)
 
-## Try it
+## Run it yourself
 
 You need Node.js 22.12 or newer.
 
