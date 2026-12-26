@@ -1,5 +1,5 @@
 import type { Change, Finding } from "@/wallet/check";
-import { formatAmount } from "@/wallet/amount";
+import { exactAmount, formatAmount } from "@/wallet/amount";
 import { differences, findKnown, type KnownAddress, shortAddress } from "@/wallet/address";
 import { coinOf, networkById, type NetworkId } from "@/wallet/networks";
 import type { Transfer } from "@/wallet/history";
@@ -25,22 +25,36 @@ export function whose({ name }: KnownAddress): string {
   return name === YOU ? "your own address" : `${name}’s address`;
 }
 
+const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+/** How many there are of one NFT. Some have more than a number can hold. */
+export const formatCount = (count: string) => (count.length < 6 ? count : compact.format(BigInt(count)));
+
 export const formatCoins = (chainId: NetworkId, value: bigint) =>
   `${formatAmount(value, coinOf(chainId).decimals, 8)} ${coinOf(chainId).symbol}`;
 
+/** What moves, in words: "250 USDC", "Round Lantern" or "2 × Cà phê sữa đá". */
+export function nameOfMoved({ token, amount, nft }: Pick<TransferDraft, "amount" | "nft"> & { token: Transfer["token"] }): string {
+  const count = exactAmount(amount, token.decimals);
+  if (!nft) return `${count} ${token.symbol}`;
+  return amount > 1n ? `${count} × ${nft.name}` : nft.name;
+}
+
 /** Every finding in plain words: what is going on, and what it means for the person. */
 export function describe(finding: Finding, draft: TransferDraft, recipient: string): { title: string; detail: string } {
-  const { symbol, decimals, chainId, address } = draft.token;
+  const { nft } = draft;
+  const { symbol, decimals, chainId } = draft.token;
   const network = networkById(chainId).name;
   const coin = coinOf(chainId).symbol;
 
   switch (finding.id) {
     case "refused":
-      return describeRefusal(finding.refusal, symbol, address === null);
+      return describeRefusal(finding.refusal, draft);
     case "nothing-arrives":
       return {
         title: "Nothing would arrive",
-        detail: `The token says that the transfer worked, but no ${symbol} moves.`,
+        detail: nft
+          ? "The contract says that the transfer worked, but the NFT does not arrive there."
+          : `The token says that the transfer worked, but no ${symbol} moves.`,
       };
     case "no-money-for-fee":
       return {
@@ -48,11 +62,11 @@ export function describe(finding: Finding, draft: TransferDraft, recipient: stri
         detail: `Fees on ${network} are paid in ${coin}. You need about ${formatCoins(chainId, finding.missing)} more there.`,
       };
     case "nobody-there":
-      return { title: "Nobody owns this address", detail: `Any ${symbol} sent here is lost for good.` };
+      return { title: "Nobody owns this address", detail: `${nft ? "An NFT" : `Any ${symbol}`} sent here is lost for good.` };
     case "token-contract":
       return {
         title: `This is the ${symbol} contract itself`,
-        detail: "It belongs to the token, not to a person. What you send here usually cannot be recovered.",
+        detail: `It belongs to the ${nft ? "collection" : "token"}, not to a person. What you send here usually cannot be recovered.`,
       };
     case "look-alike": {
       const count = differences(draft.to, finding.known.address).filter(Boolean).length;
@@ -73,7 +87,9 @@ export function describe(finding: Finding, draft: TransferDraft, recipient: stri
         ? { title: "This address is a contract", detail: "It is a program, not a personal wallet." }
         : {
             title: "This address is a contract",
-            detail: `Tokens can get stuck in a contract that was not made for them. Only continue if you know that it accepts ${symbol}.`,
+            detail: nft
+              ? "It says that it accepts NFTs, but not that you can ever get this one out again. Only continue if you know what it is for."
+              : `Tokens can get stuck in a contract that was not made for them. Only continue if you know that it accepts ${symbol}.`,
           };
     case "yourself":
       return { title: "This is your own address", detail: "Only the fee would be spent." };
@@ -97,26 +113,27 @@ export function describe(finding: Finding, draft: TransferDraft, recipient: stri
 
 function describeRefusal(
   { kind, words }: Extract<Finding, { id: "refused" }>["refusal"],
-  symbol: string,
-  isCoin: boolean,
+  { token: { symbol, address }, nft, amount }: TransferDraft,
 ): { title: string; detail: string } {
   const title = "This transfer would fail";
   switch (kind) {
     case "balance":
-      return { title, detail: `You do not have this much ${symbol} any more.` };
+      return { title, detail: `You do not have ${!nft ? `this much ${symbol}` : amount > 1n ? "this many" : "this NFT"} any more.` };
     case "paused":
       return { title, detail: `Whoever runs ${symbol} has stopped all transfers for now.` };
     case "blocked":
       return { title, detail: `${symbol} has blocked your address or the one you are sending to.` };
+    case "receiver":
+      return { title, detail: "This address is a contract that does not accept NFTs. You would only lose the fee." };
     case "no-reason":
       return {
         title,
-        detail: isCoin
+        detail: address === null
           ? `This address does not accept ${symbol}. You would only lose the fee.`
           : "The network refuses it and gives no reason. You would only lose the fee.",
       };
     case "other":
-      return { title, detail: `The token gives this reason: “${words}”. You would only lose the fee.` };
+      return { title, detail: `The ${nft ? "contract" : "token"} gives this reason: “${words}”. You would only lose the fee.` };
   }
 }
 

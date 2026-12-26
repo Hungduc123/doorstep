@@ -65,6 +65,14 @@
     padding-inline: 18px;
   }
 
+  /* Next to a whole address there is less room, so a long name gets two lines. */
+  .plate[data-full] .name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+  }
+
   .plate[data-full] .short {
     display: none;
   }

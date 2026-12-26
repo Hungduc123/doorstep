@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 
 const MAI = "0x9f91DA9b434813122606F5E8961296a80622dA61";
@@ -266,6 +266,37 @@ test("lays other tiles for every address", async ({ page }) => {
   expect(await tiles()).not.toBe(before);
   await page.getByLabel("To", { exact: true }).fill(MAI);
   expect(await tiles()).toBe(before);
+});
+
+test("keeps the header and the right side in place next to a long list", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 600 });
+  // Stands in for a wallet with a few hundred tokens.
+  await page.addStyleTag({ content: "section[aria-label=Tokens] > ul { margin-top: 2000px }" });
+  const action = page.locator("#action");
+  await action.evaluate((side) => side.scrollTo({ top: side.scrollHeight }));
+  expect(await action.evaluate((side) => side.scrollTop)).toBeGreaterThan(0);
+
+  await row(page, "Arbitrum on Arbitrum One").click();
+  expect(await page.evaluate(() => scrollY)).toBeGreaterThan(1000);
+  await expect(page.getByLabel("Amount")).toBeFocused();
+  await expect(page.getByRole("banner")).toBeInViewport({ ratio: 1 });
+  await expect(sendPanel(page).getByText("Mai", { exact: true }).first()).toBeInViewport();
+  await expect(page.getByRole("group", { name: "Token to send" })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByLabel("Amount")).toBeInViewport({ ratio: 1 });
+
+  // A phone shows the form instead of the list, between the header and the navigation.
+  await page.setViewportSize({ width: 390, height: 740 });
+  await page.getByRole("button", { name: "Tokens" }).click();
+  await row(page, "Chainlink on Ethereum").click();
+  await expect(page.getByLabel("Amount")).toBeFocused();
+  const box = async (part: Locator) => (await part.boundingBox())!;
+  const header = await box(page.getByRole("banner"));
+  const navigation = await box(page.getByRole("navigation").filter({ visible: true }));
+  const title = await box(page.getByRole("heading", { name: "Send", exact: true }));
+  const amount = await box(page.getByLabel("Amount"));
+  expect(header.y).toBe(0);
+  expect(title.y).toBeGreaterThanOrEqual(header.y + header.height);
+  expect(amount.y + amount.height).toBeLessThanOrEqual(navigation.y);
 });
 
 test("works on a phone, one side at a time", async ({ page }) => {

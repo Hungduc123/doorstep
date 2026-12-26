@@ -24,7 +24,7 @@
 }
 
 /* One focus ring around the whole box instead of one inside it. */
-.box:has(input:focus-visible) {
+.box:has(input:focus-visible, textarea:focus-visible) {
   outline: 3px solid var(--ink);
   outline-offset: 2px;
 }
@@ -38,7 +38,8 @@
   font-weight: 600;
 }
 
-.amount:focus-visible {
+.amount:focus-visible,
+.to:focus-visible {
   outline: none;
 }
 
@@ -59,12 +60,22 @@
 }
 
 .to {
-  display: block;
-  min-height: 0;
-  padding: 13px 16px;
+  flex: 1;
+  min-width: 0;
+  padding: 13px 0 13px 16px;
   overflow-wrap: anywhere;
   resize: none;
   field-sizing: content;
+}
+
+/* The address book. */
+.box > div {
+  align-self: center;
+  padding-inline: 6px;
+}
+
+.box button[aria-expanded="true"] {
+  background: color-mix(in oklab, var(--ink) 14%, transparent);
 }
 
 .to[data-address] {
@@ -106,51 +117,6 @@
   color: var(--stop);
   font-size: 0.9375rem;
   font-weight: 600;
-}
-
-.recent {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-top: 10px;
-}
-
-.recent ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 18px;
-  min-width: 0;
-}
-
-.recent li {
-  min-width: 0;
-}
-
-.recent li button {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  max-width: 100%;
-  min-height: 32px;
-  font-weight: 600;
-}
-
-.recent li span:last-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.recent li button:hover span:last-child,
-.recent li button[aria-pressed="true"] span:last-child {
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 0.18em;
-}
-
-.recent > button {
-  flex: none;
 }
 
 .saveAs {

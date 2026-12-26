@@ -1,0 +1,113 @@
+import { type Address, getAddress } from "viem";
+import { isNetworkId, isTestNetwork, type NetworkId } from "./networks";
+import type { Token } from "./token";
+
+/** What tells one NFT from every other. */
+export type NftRef = {
+  chainId: NetworkId;
+  contract: Address;
+  /** A whole number of up to 78 digits, as text. */
+  tokenId: string;
+};
+
+/** Addresses from picture.ts. */
+export type Picture = { small: string; large: string };
+
+export type Nft = NftRef & {
+  name: string;
+  collection: string;
+  standard: "ERC-721" | "ERC-1155";
+  /** How many this wallet has, as text. Only ERC-1155 can have more than one. */
+  balance: string;
+  description: string | null;
+  traits: { name: string; value: string }[];
+  /** Null when there is none, or none that we can show safely. */
+  picture: Picture | null;
+  /** Alchemy keeps a list of contracts that send NFTs to people who never asked for them. */
+  isSpam: boolean;
+};
+
+/** What a transfer remembers of an NFT. */
+export type MovedNft = Pick<Nft, "tokenId" | "standard" | "name" | "collection" | "picture" | "isSpam">;
+
+export const movedNft = ({ tokenId, standard, name, collection, picture, isSpam }: Nft): MovedNft => ({
+  tokenId,
+  standard,
+  name,
+  collection,
+  picture,
+  isSpam,
+});
+
+/** Its contract, in the form of a token that has no decimals. Transfers are the same for both that way. */
+export const contractAsToken = ({ chainId, contract, name, collection, balance }: Nft): Token => ({
+  chainId,
+  address: contract,
+  symbol: collection,
+  name,
+  decimals: 0,
+  balance: BigInt(balance),
+  price: null,
+  logo: null,
+});
+
+/** The NFT that moves, with everything that tells it from others. Null if it is a token. */
+export const nftIn = ({ token, nft }: { token: Pick<Token, "chainId" | "address">; nft?: MovedNft }): (NftRef & MovedNft) | null =>
+  nft && token.address ? { chainId: token.chainId, contract: token.address, ...nft } : null;
+
+export type NftPage = {
+  nfts: Nft[];
+  /** What to ask for next. Null when this was everything. */
+  next: string | null;
+  /** Networks that could not be read. */
+  unavailable: NetworkId[];
+};
+
+export const collectionKey = ({ chainId, contract }: Pick<NftRef, "chainId" | "contract">) =>
+  `${chainId}:${contract.toLowerCase()}`;
+
+export const nftKey = (nft: NftRef) => `${collectionKey(nft)}:${nft.tokenId}`;
+
+export function readNftKey(text: string): NftRef | null {
+  const [, chain, contract, tokenId] = /^(\d{1,10}):(0x[0-9a-f]{40}):(\d{1,78})$/i.exec(text) ?? [];
+  const chainId = Number(chain);
+  if (!contract || !isNetworkId(chainId)) return null;
+  return { chainId, contract: getAddress(contract.toLowerCase()), tokenId };
+}
+
+/** Some numbers have 78 digits. Nobody reads those, but both ends help to recognise one. */
+export const shortId = (tokenId: string) => (tokenId.length > 10 ? `${tokenId.slice(0, 4)}…${tokenId.slice(-4)}` : tokenId);
+
+export type ArrangedNfts = { real: Nft[]; test: Nft[]; spam: Nft[] };
+
+/**
+ * Every page goes below the one before, so that nothing moves away under
+ * somebody's finger. Inside a page the ones with a picture come first.
+ */
+export function arrangeNfts(pages: readonly NftPage[]): ArrangedNfts {
+  const all = new Map<string, Nft>();
+  for (const { nfts } of pages) {
+    for (const nft of [...nfts.filter(({ picture }) => picture), ...nfts.filter(({ picture }) => !picture)]) {
+      if (!all.has(nftKey(nft))) all.set(nftKey(nft), nft);
+    }
+  }
+  const wanted = [...all.values()].filter(({ isSpam }) => !isSpam);
+  return {
+    real: wanted.filter(({ chainId }) => !isTestNetwork(chainId)),
+    test: wanted.filter(({ chainId }) => isTestNetwork(chainId)),
+    spam: [...all.values()].filter(({ isSpam }) => isSpam),
+  };
+}
+
+export type Collection = Pick<Nft, "chainId" | "contract" | "collection"> & { key: string; count: number };
+
+export function collectionsOf(nfts: readonly Nft[]): Collection[] {
+  const found = new Map<string, Collection>();
+  for (const { chainId, contract, collection } of nfts) {
+    const key = collectionKey({ chainId, contract });
+    const known = found.get(key);
+    if (known) known.count++;
+    else found.set(key, { key, chainId, contract, collection, count: 1 });
+  }
+  return [...found.values()].sort((a, b) => a.collection.localeCompare(b.collection));
+}

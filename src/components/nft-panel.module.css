@@ -1,0 +1,125 @@
+/*
+ * The pictures hang on the same grid as the floor. Each one is two tiles wide,
+ * so four of them are as wide as the list, with a joint in between like the one
+ * between tiles.
+ */
+.wall {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.piece {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  text-align: left;
+}
+
+.piece:focus-visible {
+  z-index: 1;
+  overflow: visible;
+}
+
+/* The picked one gets the frame of an enamel sign, in the colour of the other side. */
+.piece[aria-current] {
+  --ink: var(--their-ink);
+}
+
+.piece[aria-current]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 5px solid var(--ink);
+  box-shadow: inset 0 0 0 1.5px #fff;
+  pointer-events: none;
+}
+
+/* What lies on a picture keeps clear of that frame, so nothing moves when it comes. */
+.caption {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 11px 36px 11px 12px;
+  background: var(--ink);
+  color: #fff;
+  overflow: hidden;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0;
+}
+
+.piece:hover .caption,
+.piece:focus-visible .caption,
+.piece[aria-current] .caption {
+  opacity: 1;
+}
+
+.piece[aria-current] .caption {
+  inset: auto 6.5px 6.5px;
+  padding: 5px 28px 4px 6px;
+}
+
+/* Without a picture the name is there already. */
+.piece:has([data-size]) .caption {
+  opacity: 0;
+}
+
+.network {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--corner);
+  box-shadow: 0 0 0 2px #fff;
+}
+
+.count {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  padding: 2px 7px;
+  border-radius: var(--corner);
+  background: var(--ink);
+  color: #fff;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.blank {
+  aspect-ratio: 1;
+  background: var(--line);
+  animation: wait 1.2s steps(2) infinite;
+}
+
+@keyframes wait {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* The joints show which way to look, so three are enough on a phone. */
+@media (max-width: 559px) {
+  .wall {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Between a phone and a laptop one side has the whole width. */
+@media (min-width: 720px) and (max-width: 1119px) {
+  .wall {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blank {
+    animation: none;
+  }
+}

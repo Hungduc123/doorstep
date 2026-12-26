@@ -8,7 +8,7 @@ export const MAX_NAME = 24;
 const TAKEN = ["you"];
 
 /** Leaves out capitals and accents, so that "me" finds "Mẹ" and "duc" finds "Đức". */
-const plain = (text: string) =>
+export const plain = (text: string) =>
   text.normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/gi, "d").toLowerCase().trim();
 
 const byName = (a: SavedAddress, b: SavedAddress) => a.name.localeCompare(b.name);
@@ -31,14 +31,13 @@ export function findPeople(saved: readonly SavedAddress[], text: string): SavedA
     .map((entry) => entry.person);
 }
 
-/** The people somebody sent to last. New names fill up the places that are left, newest first. */
-export function recentPeople(saved: readonly SavedAddress[], sent: readonly SentTransfer[], count: number): SavedAddress[] {
+/** The people somebody sent to last come first, and then everybody else by name. */
+export function peopleByUse(saved: readonly SavedAddress[], sent: readonly SentTransfer[]): SavedAddress[] {
   const lastSent = ({ address }: SavedAddress) =>
     sent.reduce((latest, transfer) => (isAddressEqual(transfer.to, address) ? Math.max(latest, transfer.sentAt) : latest), 0);
   return saved
-    .map((person, index) => ({ person, index, at: lastSent(person) }))
-    .sort((a, b) => b.at - a.at || b.index - a.index)
-    .slice(0, count)
+    .map((person) => ({ person, at: lastSent(person) }))
+    .sort((a, b) => b.at - a.at || byName(a.person, b.person))
     .map(({ person }) => person);
 }
 

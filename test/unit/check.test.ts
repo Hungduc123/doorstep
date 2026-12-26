@@ -1,5 +1,6 @@
 import { type Address, parseEther, parseUnits } from "viem";
 import { describe, expect, it } from "vitest";
+import { describe as describeFinding, nameOfMoved } from "@/components/words";
 import { type Finding, judge, type TransferFacts, whatGotWorse } from "@/wallet/check";
 import type { Token } from "@/wallet/token";
 import type { TransferDraft } from "@/wallet/transfer";
@@ -95,6 +96,40 @@ describe("judge", () => {
       "note: worked-out",
       "note: unused-address",
     ]);
+  });
+});
+
+describe("an NFT", () => {
+  const nft = { tokenId: "3", standard: "ERC-721", name: "Round Lantern", collection: "Lanterns", picture: null, isSpam: false } as const;
+  const token: Token = { ...usdc, symbol: "Lanterns", decimals: 0, balance: 1n, price: null };
+  const lantern = (change: Partial<TransferDraft> = {}) => draft({ token, nft, amount: 1n, ...change });
+  const moves = (change: Partial<TransferFacts["recipient"]> = {}) =>
+    facts({ sender: { before: 1n, after: 0n }, recipient: { before: 0n, after: 1n, isContract: false, isUsed: true, ...change } });
+  const said = (sending: TransferDraft, latest: TransferFacts) =>
+    judge(sending, latest, known).map((finding) => Object.values(describeFinding(finding, sending, "Mai")).join(" "));
+
+  it("goes through the same rules as a token", () => {
+    expect(judge(lantern(), moves(), known)).toEqual([]);
+    expect(levels(judge(lantern({ to: token.address! }), moves(), known))).toEqual(["stop: token-contract"]);
+    expect(levels(judge(lantern({ to: notMai }), moves(), known))).toEqual(["confirm: look-alike"]);
+    expect(levels(judge(lantern(), moves({ after: 0n }), known))).toEqual(["stop: nothing-arrives"]);
+  });
+
+  it("is never called a token, or an amount of something", () => {
+    const texts = [
+      ...said(lantern(), { ...moves(), refusal: { kind: "balance" } }),
+      ...said(lantern(), { ...moves(), refusal: { kind: "receiver" } }),
+      ...said(lantern(), { ...moves(), refusal: { kind: "other", words: "Locked" } }),
+      ...said(lantern(), moves({ after: 0n })),
+      ...said(lantern({ to: notMai }), moves({ isContract: true })),
+      ...said(lantern({ to: token.address! }), moves()),
+      ...said(lantern({ to: "0x000000000000000000000000000000000000dEaD" }), moves()),
+    ];
+    expect(texts.length).toBeGreaterThanOrEqual(8);
+    for (const text of texts) expect(text).not.toMatch(/token|this much|any lanterns/i);
+    expect(nameOfMoved(lantern())).toBe("Round Lantern");
+    expect(nameOfMoved(lantern({ amount: 2n }))).toBe("2 × Round Lantern");
+    expect(nameOfMoved(draft())).toBe("100 USDC");
   });
 });
 

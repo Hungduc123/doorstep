@@ -1,4 +1,4 @@
-/* Tokens are round and networks are square, like the tiles. */
+/* Tokens are round. Networks and NFTs are square, like the tiles. */
 .mark {
   --size: 40px;
   --badge: 18px;
@@ -17,6 +17,11 @@
   --out: 4px;
 }
 
+.mark[data-size="large"] {
+  --size: 72px;
+  --badge: 22px;
+}
+
 /* The corner is cut out of the logo, so the gap around the network shows whatever is behind it. */
 .logo {
   --cut-out: calc(var(--badge) - var(--out) + var(--gap));
@@ -30,6 +35,11 @@
     linear-gradient(#000 0 0) 100% 100% / var(--cut-out) var(--cut-out) no-repeat,
     linear-gradient(#000 0 0);
   mask-composite: exclude;
+}
+
+.mark[data-square] .logo {
+  border-radius: var(--corner);
+  overflow: hidden;
 }
 
 .letter {

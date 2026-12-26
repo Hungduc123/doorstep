@@ -1,5 +1,5 @@
 /** The first one has the shortest address: /wallet. The others are below it, such as /wallet/history. */
-export const ROOM_IDS = ["tokens", "people", "history"] as const;
+export const ROOM_IDS = ["tokens", "nfts", "people", "history"] as const;
 
 export type RoomId = (typeof ROOM_IDS)[number];
 

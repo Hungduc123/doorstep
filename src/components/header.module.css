@@ -1,11 +1,14 @@
+/* It stays at the top, above everything that scrolls, the open dropdowns included. */
 .header {
+  position: sticky;
+  top: 0;
+  z-index: 4;
   display: flex;
   align-items: center;
-  gap: 8px 20px;
-  width: 100%;
-  max-width: calc(18 * var(--tile));
-  min-height: 64px;
-  margin-inline: auto;
+  gap: 20px;
+  min-height: var(--header);
+  padding-inline: calc((100% - 18 * var(--tile)) / 2);
+  background: var(--wall);
 }
 
 .wordmark {
@@ -16,28 +19,50 @@
   text-decoration: none;
 }
 
-.line {
+/* The mark of the room you are in stands on the floor below. */
+.rooms {
   flex: 1;
-  padding-top: 5px;
+  align-self: stretch;
+  display: flex;
+  gap: 26px;
+  margin-left: 22px;
+}
+
+.rooms a {
+  display: grid;
+  align-content: center;
+  padding-top: 4px;
+  border-bottom: 4px solid transparent;
+  color: var(--soft);
+  font: 700 1.5rem / 1 var(--sign);
+  text-decoration: none;
+}
+
+.rooms a:hover {
+  border-color: var(--line);
+}
+
+.rooms a[aria-current] {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.rooms a:focus-visible {
+  outline-offset: -3px;
 }
 
 @media (max-width: 1119px) {
   .header {
-    max-width: none;
+    justify-content: space-between;
     padding-inline: var(--edge);
   }
 
   .wordmark {
+    flex: 1;
     font-size: 1.75rem;
   }
-}
 
-@media (max-width: 559px) {
-  .header {
-    justify-content: space-between;
-  }
-
-  .line {
+  .rooms {
     display: none;
   }
 }

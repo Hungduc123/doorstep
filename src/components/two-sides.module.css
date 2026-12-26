@@ -8,6 +8,8 @@
   flex-direction: column;
   background: var(--wall);
   color: var(--ink);
+  --soft: color-mix(in oklab, var(--ink) 80%, var(--wall));
+  --line: color-mix(in oklab, var(--ink) 24%, var(--wall));
 }
 
 .sides {
@@ -32,6 +34,7 @@
 
 .theirs {
   --ground: var(--wall);
+  background: var(--ground);
 }
 
 .content {
@@ -52,41 +55,31 @@
   font: 700 1.625rem / 1 var(--sign);
 }
 
-/* The rooms are written as large as a heading, because that is what they are. */
-.rooms {
-  display: flex;
-  align-items: center;
-  gap: 24px;
-  min-height: 48px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.rooms a {
-  flex: none;
-  padding-block: 8px 5px;
-  border-bottom: 4px solid transparent;
-  color: var(--soft);
-  font: 700 1.75rem / 1 var(--sign);
-  text-decoration: none;
-}
-
-.rooms a:hover {
-  border-color: var(--line);
-}
-
-.rooms a[aria-current] {
-  border-color: var(--ink);
-  color: var(--ink);
-}
-
-.rooms a:focus-visible {
-  outline-offset: -3px;
-}
-
 .back,
 .bottom {
   display: none;
+}
+
+/*
+ * The list on the left can be many screens long. The right side stays in place
+ * next to it, below the header. If it is taller than the screen, the part below the floor scrolls.
+ */
+.pinned {
+  display: contents;
+}
+
+@media (min-width: 1120px) {
+  .pinned {
+    position: sticky;
+    top: var(--header);
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - var(--header));
+  }
+
+  .pinned .content {
+    overflow-y: auto;
+  }
 }
 
 /* On a phone there is room for one side at a time. */
@@ -113,10 +106,6 @@
   .mine .content > * {
     max-width: none;
     margin-left: 0;
-  }
-
-  .rooms {
-    display: none;
   }
 
   .back {

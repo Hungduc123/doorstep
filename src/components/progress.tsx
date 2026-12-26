@@ -2,7 +2,6 @@ import { type ReactNode, useEffect, useRef } from "react";
 import type { OpenWallet } from "@/state/open-wallet";
 import { useStore } from "@/state/use-store";
 import type { KnownAddress } from "@/wallet/address";
-import { exactAmount } from "@/wallet/amount";
 import { networkById } from "@/wallet/networks";
 import type { SendStage } from "@/wallet/send";
 import type { TransferDraft } from "@/wallet/transfer";
@@ -11,7 +10,7 @@ import { FullAddress } from "./plate";
 import { PracticeWallet } from "./practice";
 import styles from "./progress.module.css";
 import { ExplorerLink } from "./transfer-panel";
-import { nameOf } from "./words";
+import { nameOf, nameOfMoved } from "./words";
 import { Working } from "./working";
 
 type Props = {
@@ -32,7 +31,6 @@ export function Progress({ open, draft, stage, known, onDone }: Props) {
   const status = sent?.status;
 
   const network = networkById(draft.token.chainId).name;
-  const what = `${exactAmount(draft.amount, draft.token.decimals)} ${draft.token.symbol}`;
   const recipient = nameOf(draft.to, known);
   const wallet = open.example ? "the example wallet" : open.wallet.name;
 
@@ -45,7 +43,7 @@ export function Progress({ open, draft, stage, known, onDone }: Props) {
         {landed ? title[status] : "Sending"}
       </h2>
       <p className={styles.what}>
-        {what} to {recipient}
+        {nameOfMoved(draft)} to {recipient}
       </p>
 
       <ol aria-live="polite">
@@ -82,7 +80,7 @@ export function Progress({ open, draft, stage, known, onDone }: Props) {
           <Step state="failed">
             {status === "failed" ? `${network} did not accept it` : `Never reached ${recipient}`}
             <p>
-              {status === "failed" && `Your ${draft.token.symbol} did not move. The network keeps the fee.`}
+              {status === "failed" && `Your ${draft.nft ? "NFT" : draft.token.symbol} did not move. The network keeps the fee.`}
               {status === "cancelled" && "You cancelled it in your wallet."}
               {status === "replaced" && "Your wallet sent a different transaction in its place."}
             </p>

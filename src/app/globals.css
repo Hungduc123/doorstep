@@ -14,6 +14,7 @@
   --tile: 72px;
   --cut: 0;
   --edge: 24px;
+  --header: 64px;
 
   color-scheme: light;
 }
@@ -37,7 +38,7 @@
 }
 
 /* A short laptop screen shows less floor, so that the button stays in view. */
-@media (min-width: 1120px) and (max-height: 880px) {
+@media (min-width: 1120px) and (max-height: 960px) {
   :root {
     --cut: 0.5;
   }
@@ -54,6 +55,8 @@
 }
 
 html {
+  /* Whatever scrolls into view stops below the header. */
+  scroll-padding-top: var(--header);
   -webkit-text-size-adjust: none;
   text-size-adjust: none;
 }
@@ -260,7 +263,7 @@ select option {
 
 .skip-link {
   position: absolute;
-  z-index: 2;
+  z-index: 5;
   top: 8px;
   left: 8px;
   padding: 12px 18px;

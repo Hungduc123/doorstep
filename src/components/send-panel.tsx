@@ -6,29 +6,30 @@ import { draftKey, useCheck } from "@/state/use-check";
 import { useHouse } from "@/state/use-house";
 import type { TransferForm } from "@/state/use-transfer-form";
 import { shortAddress } from "@/wallet/address";
-import { exactAmount } from "@/wallet/amount";
 import { strictestLevel } from "@/wallet/check";
 import { mainNetworksOpen, networkById } from "@/wallet/networks";
 import { readName } from "@/wallet/people";
 import { addSent, saveAddress, sentTransfer } from "@/wallet/sent";
 import { sendTransfer } from "@/wallet/send";
-import { tokenKey } from "@/wallet/token";
+import { assetKey } from "@/wallet/transfer";
 import { CheckResult } from "./check-result";
 import { AmountField, RecipientField } from "./fields";
+import { NftLine } from "./nft-line";
 import { Notice } from "./notice";
 import { CaseMenu } from "./practice";
 import { Progress } from "./progress";
 import styles from "./send-panel.module.css";
 import { TokenLine } from "./token-line";
 import { Working } from "./working";
-import { describeChanges } from "./words";
+import { describeChanges, nameOfMoved } from "./words";
 
-/** Sends the token that is picked on the left to whoever is picked on the right. */
+/** Sends the token or NFT that is picked on the left to whoever is picked on the right. */
 export function SendPanel() {
-  const { open, form, known, saved, sending, tokensQuery, placeCursor } = useHouse();
+  const { open, form, known, saved, sending, tokensQuery, placeCursor, dropNft, setSide } = useHouse();
   const { wallet, addresses, sent, reconnect } = open;
   useLayoutEffect(placeCursor);
-  const { draft, token, recipient, recipientName, fields } = form;
+  const { draft, token, nft, recipient, recipientName, fields } = form;
+  const needsAmount = nft?.balance !== "1";
   const { stage, setStage } = sending;
   const queryClient = useQueryClient();
   const formElement = useRef<HTMLFormElement>(null);
@@ -49,6 +50,8 @@ export function SendPanel() {
       sending.stop();
       setAttempted(false);
       form.clear();
+      // The next NFT is on the wall.
+      if (sending.draft?.nft) setSide("mine");
     };
     return <Progress open={open} draft={sending.draft} stage={stage} known={known} onDone={done} />;
   }
@@ -93,14 +96,20 @@ export function SendPanel() {
     });
   };
 
-  const amountText = draft && `${exactAmount(draft.amount, draft.token.decimals)} ${draft.token.symbol}`;
+  const what = draft ? nameOfMoved(draft) : (nft?.name ?? token?.symbol);
   const coin = tokensQuery.data?.tokens.find((entry) => entry.chainId === token?.chainId && entry.address === null);
 
   return (
     <form ref={formElement} onSubmit={submit} noValidate aria-labelledby="send-title">
       <div className={styles.head}>
         <h2 id="send-title">Send</h2>
-        {open.example && <CaseMenu />}
+        {fields.nft !== null ? (
+          <button type="button" className="button-text" onClick={dropNft}>
+            Cancel
+          </button>
+        ) : (
+          open.example && <CaseMenu />
+        )}
       </div>
 
       {!token ? (
@@ -108,8 +117,13 @@ export function SendPanel() {
       ) : (
         <>
           {/* It is drawn again for another token, so that you see it arrive from the left. */}
-          <div key={tokenKey(token)} className={styles.token} role="group" aria-label="Token to send">
-            <TokenLine token={token} />
+          <div
+            key={assetKey({ token, nft: nft ?? undefined })}
+            className={styles.token}
+            role="group"
+            aria-label={nft ? "NFT to send" : "Token to send"}
+          >
+            {nft ? <NftLine nft={nft} /> : <TokenLine token={token} />}
           </div>
 
           {!form.isOpen ? (
@@ -117,9 +131,10 @@ export function SendPanel() {
           ) : (
             <>
               <RecipientField attempted={attempted} onChange={change} />
-              <AmountField token={token} attempted={attempted} onChange={change} />
+              {needsAmount && <AmountField token={token} attempted={attempted} onChange={change} />}
               <CheckResult
                 draft={draft}
+                needsAmount={needsAmount}
                 check={check}
                 recipient={recipientName ?? (recipient ? shortAddress(recipient) : "")}
                 coinPrice={coin?.price ?? null}
@@ -170,7 +185,7 @@ export function SendPanel() {
                 ) : reconnect && draft ? (
                   "Open your wallet to send this"
                 ) : (
-                  `Send ${amountText ?? token.symbol}${recipientName && draft ? ` to ${recipientName}` : ""}`
+                  `Send ${what}${recipientName && draft ? ` to ${recipientName}` : ""}`
                 )}
               </button>
               {open.example && <p className={styles.small}>This is an example. Nothing leaves this page.</p>}
@@ -184,15 +199,15 @@ export function SendPanel() {
 
 function ClosedNetwork() {
   const { form, startSending } = useHouse();
-  const { token, firstToSend } = form;
+  const { token, nft, firstToSend } = form;
   return (
     <div className={styles.closed}>
       <Notice level="note" title={`Sending on ${networkById(token!.chainId).name} is switched off here`}>
-        <p>This copy of Doorstep only sends on test networks, so that nobody loses real tokens while trying it.</p>
+        <p>This copy of Doorstep only sends on test networks, so that nobody loses real {nft ? "NFTs" : "tokens"} while trying it.</p>
         <p>
           To switch it on, set <code>NEXT_PUBLIC_ALLOW_MAINNET=true</code> and start the site again.
         </p>
-        {firstToSend ? (
+        {nft ? null : firstToSend ? (
           <button type="button" className="button-outline" onClick={() => startSending({ token: firstToSend })}>
             Send {firstToSend.symbol} on {networkById(firstToSend.chainId).name} instead
           </button>
@@ -205,7 +220,8 @@ function ClosedNetwork() {
 }
 
 function NothingToSend() {
-  const { tokensQuery } = useHouse();
+  const { form, tokensQuery } = useHouse();
+  if (form.fields.nft !== null) return <p>This NFT is not in your wallet any more.</p>;
   if (tokensQuery.isPending) return <p>Your tokens are loading.</p>;
   if (!tokensQuery.data) return <p>You can send as soon as your tokens have loaded.</p>;
   if (mainNetworksOpen) return <p>This wallet has nothing to send yet.</p>;

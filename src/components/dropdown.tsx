@@ -17,6 +17,8 @@ type Props = {
   choices: readonly Choice[];
   /** What the closed dropdown shows, if that is not one of the choices. */
   empty?: ReactNode;
+  /** Makes the button an icon that never changes. The list then fills whatever the dropdown is placed in. */
+  icon?: ReactNode;
   className?: string;
   onChange(value: string): void;
 };
@@ -29,7 +31,7 @@ const TYPING_PAUSE = 600;
  * typing move through the list, Enter chooses and Escape closes.
  * https://www.w3.org/WAI/ARIA/apg/patterns/combobox/examples/combobox-select-only/
  */
-export function Dropdown({ label, value, choices, empty, className, onChange }: Props) {
+export function Dropdown({ label, value, choices, empty, icon, className, onChange }: Props) {
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
@@ -37,6 +39,7 @@ export function Dropdown({ label, value, choices, empty, className, onChange }: 
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const selected = choices.findIndex((choice) => choice.value === value);
+  const showsValue = selected >= 0 && !icon;
 
   useEffect(() => {
     if (!open) return;
@@ -93,13 +96,13 @@ export function Dropdown({ label, value, choices, empty, className, onChange }: 
   };
 
   return (
-    <div ref={root} className={`${styles.dropdown} ${className ?? ""}`}>
+    <div ref={root} className={`${styles.dropdown} ${className ?? ""}`} data-icon={icon ? true : undefined}>
       <button
         type="button"
         role="combobox"
-        className={styles.button}
-        aria-label={selected < 0 ? label : undefined}
-        aria-labelledby={selected < 0 ? undefined : `${id}-label ${id}-value`}
+        className={icon ? "icon-button" : styles.button}
+        aria-label={showsValue ? undefined : label}
+        aria-labelledby={showsValue ? `${id}-label ${id}-value` : undefined}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={`${id}-list`}
@@ -108,13 +111,17 @@ export function Dropdown({ label, value, choices, empty, className, onChange }: 
         onKeyDown={onKeyDown}
         onBlur={() => setOpen(false)}
       >
-        <span id={`${id}-label`} hidden>
-          {label}
-        </span>
-        <span id={`${id}-value`} className={styles.value}>
-          {choices[selected]?.content ?? empty}
-        </span>
-        <ChevronIcon />
+        {icon ?? (
+          <>
+            <span id={`${id}-label`} hidden>
+              {label}
+            </span>
+            <span id={`${id}-value`} className={styles.value}>
+              {choices[selected]?.content ?? empty}
+            </span>
+            <ChevronIcon />
+          </>
+        )}
       </button>
       {open && (
         <ul

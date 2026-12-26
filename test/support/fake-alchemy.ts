@@ -5,8 +5,16 @@ import type { AddressInfo } from "node:net";
 export const TEST_KEY = "test-key-that-must-stay-on-the-server";
 
 type Answer = { status?: number; body: unknown };
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- tests look inside the body
-export type Ask = { kind: "tokens" | "rpc"; network: string | null; key: string; body: any };
+export type Ask = {
+  kind: "tokens" | "rpc" | "nfts";
+  network: string | null;
+  key: string;
+  /** Only for NFTs, where the method is a part of the address. */
+  method?: string;
+  /** What was asked. For a GET request that is the query. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- tests look inside the body
+  body: any;
+};
 
 /** Stands in for Alchemy. It uses the same paths and refuses a wrong key, like the real one. */
 export async function startFakeAlchemy(answer: (ask: Ask) => Answer | Promise<Answer>, port = 0) {
@@ -16,11 +24,16 @@ export async function startFakeAlchemy(answer: (ask: Ask) => Answer | Promise<An
       response.writeHead(status, { "content-type": "application/json" });
       response.end(JSON.stringify(body));
     };
-    // Either /data/v1/{key}/assets/tokens/by-address or /rpc/{network}/v2/{key}.
-    const [, area, second, third, fourth] = request.url!.split("/");
-    const body = await readJson(request);
+    // One of /data/v1/{key}/assets/tokens/by-address, /rpc/{network}/v2/{key} and /nft/{network}/v3/{key}/{method}.
+    const { pathname, searchParams } = new URL(request.url!, "http://localhost");
+    const [, area, second, third, fourth, method] = pathname.split("/");
+    const body = (await readJson(request)) ?? Object.fromEntries(searchParams);
     const ask: Ask =
-      area === "data" ? { kind: "tokens", network: null, key: third, body } : { kind: "rpc", network: second, key: fourth, body };
+      area === "data"
+        ? { kind: "tokens", network: null, key: third, body }
+        : area === "nft"
+          ? { kind: "nfts", network: second, key: fourth, method, body }
+          : { kind: "rpc", network: second, key: fourth, body };
     asked.push(ask);
     if (ask.key !== TEST_KEY) return send({ status: 401, body: { error: { message: `Must be authenticated! ${ask.key}` } } });
     try {
@@ -39,6 +52,7 @@ export async function startFakeAlchemy(answer: (ask: Ask) => Answer | Promise<An
       ALCHEMY_API_KEY: TEST_KEY,
       ALCHEMY_DATA_URL: `${url}/data/v1`,
       ALCHEMY_RPC_URL: `${url}/rpc/{network}/v2`,
+      ALCHEMY_NFT_URL: `${url}/nft/{network}/v3`,
     },
     stop: () => new Promise((resolve) => server.close(resolve)),
   };

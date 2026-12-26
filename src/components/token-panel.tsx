@@ -4,13 +4,13 @@ import { formatMoney } from "@/wallet/amount";
 import { networkById, networks } from "@/wallet/networks";
 import { showSmall } from "@/wallet/sent";
 import { type Token, tokenKey } from "@/wallet/token";
-import { ChevronIcon } from "./icons";
+import { Fold } from "./fold";
 import { Notice } from "./notice";
+import styles from "./panel.module.css";
 import { ReadProblem } from "./read-problem";
 import { LoadingRows, Row, Rows } from "./row";
 import { Switch } from "./switch";
 import { TokenLine } from "./token-line";
-import styles from "./token-panel.module.css";
 
 export function TokenPanel() {
   const { tokensQuery, listed, withSmall, form, startSending } = useHouse();
@@ -72,7 +72,7 @@ export function TokenPanel() {
 
       {priced.length > 0 && rows(priced)}
       {!withSmall && small.length > 0 && (
-        <p className={styles.hidden}>
+        <p className={styles.note}>
           {small.length === 1 ? "1 token is" : `${small.length} tokens are`} worth less than $0.01 and not shown.
         </p>
       )}
@@ -83,13 +83,12 @@ export function TokenPanel() {
         </>
       )}
       {unpriced.length > 0 && (
-        <details className={styles.unpriced}>
-          <summary>
-            {unpriced.length} without a price <ChevronIcon />
-          </summary>
-          <p>Anyone can put a token in your wallet, under any name. Without a price it is most likely spam.</p>
+        <Fold
+          title={`${unpriced.length} without a price`}
+          why="Anyone can put a token in your wallet, under any name. Without a price it is most likely spam."
+        >
           {rows(unpriced)}
-        </details>
+        </Fold>
       )}
     </section>
   );

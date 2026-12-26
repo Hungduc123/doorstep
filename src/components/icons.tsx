@@ -79,6 +79,13 @@ export const PencilIcon = () => (
   </Icon>
 );
 
+export const BookIcon = () => (
+  <Icon>
+    <path d="M4 1.5h14v17H4zM1 6h3M1 14h3M7 15c.4-2.3 1.7-3.4 4-3.4s3.6 1.1 4 3.4" />
+    <circle cx="11" cy="7.4" r="2.4" fill="currentColor" stroke="none" />
+  </Icon>
+);
+
 export const PlusIcon = () => (
   <Icon>
     <path d="M10 3.5v13M3.5 10h13" />

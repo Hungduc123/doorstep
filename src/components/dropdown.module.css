@@ -3,6 +3,10 @@
   min-width: 0;
 }
 
+.dropdown[data-icon] {
+  position: static;
+}
+
 .button {
   display: flex;
   align-items: center;

@@ -1,13 +1,15 @@
-import { type Address, type Hash, isAddressEqual, keccak256, parseUnits, stringToHex, UserRejectedRequestError } from "viem";
+import { type Address, type Hash, isAddressEqual, keccak256, parseUnits, stringToHex, UserRejectedRequestError, zeroAddress } from "viem";
 import type { SavedAddress } from "./address";
 import type { TransferFacts } from "./check";
+import { exampleNfts, HELD_NFTS } from "./example-nfts";
 import type { HistoryPage, Transfer } from "./history";
 import { coinOf, type NetworkId } from "./networks";
+import { contractAsToken, movedNft, type Nft, nftIn, nftKey, type NftPage, type NftRef } from "./nft";
 import type { Wallet } from "./source";
 import { createStore, type Store } from "./store";
 import { type Token, tokenKey } from "./token";
 import type { Landing } from "./track";
-import type { TransferDraft } from "./transfer";
+import { assetKey, type TransferDraft } from "./transfer";
 
 /**
  * A wallet to try without connecting one. Addresses, balances and prices are
@@ -30,6 +32,7 @@ const MAI: Address = "0x9f91DA9b434813122606F5E8961296a80622dA61";
 const NOT_MAI: Address = "0x9f91C721a4400Ac4C0096d506E352580da33dA61";
 const DAD: Address = "0xE2bAf289cf7674D4c4A21Ba27c482fA9EaBcde28";
 const EXCHANGE: Address = "0x73C9347B0276fa834Bc9ECA61dF8fF512bCd01Cc";
+const STRANGER: Address = "0x3cc80c9D79bBCf395241B015b91E187a3eA84e6f";
 const STUBBORN_CONTRACT: Address = "0x30B7836f6019acc11eBf7258285e2a3AC08fbe26";
 
 export const exampleAddresses: SavedAddress[] = [
@@ -79,20 +82,34 @@ const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 
 /** What came and went before today. The newest one is what a scammer put there. */
-const PAST: readonly (Pick<Transfer, "from" | "to" | "token"> & { ago: number; amount: string })[] = [
+const PAST: readonly (Pick<Transfer, "from" | "to"> & { ago: number; amount: string } & ({ token: Token } | { nft: Nft }))[] = [
   { ago: 95 * MINUTE, from: NOT_MAI, to: OWNER, token: USDC_BASE, amount: "0.01" },
   { ago: 1 * DAY + 130 * MINUTE, from: OWNER, to: MAI, token: USDC_BASE, amount: "75" },
+  { ago: 1 * DAY + 420 * MINUTE, from: OWNER, to: DAD, nft: exampleNfts.GARLIC, amount: "1" },
+  { ago: 2 * DAY + 15 * MINUTE, from: STRANGER, to: OWNER, nft: exampleNfts.PRIZE, amount: "1" },
   { ago: 3 * DAY + 40 * MINUTE, from: EXCHANGE, to: OWNER, token: USDC_BASE, amount: "1324.99" },
+  { ago: 4 * DAY + 200 * MINUTE, from: MAI, to: OWNER, nft: exampleNfts.COFFEE, amount: "3" },
   { ago: 6 * DAY + 300 * MINUTE, from: OWNER, to: DAD, token: ETH_BASE, amount: "0.05" },
+  { ago: 8 * DAY + 90 * MINUTE, from: DAD, to: OWNER, nft: exampleNfts.ROUND, amount: "1" },
+  { ago: 8 * DAY + 95 * MINUTE, from: DAD, to: OWNER, nft: exampleNfts.STAR, amount: "1" },
   { ago: 12 * DAY, from: EXCHANGE, to: OWNER, token: ARB, amount: "320.75" },
+  { ago: 19 * DAY + 60 * MINUTE, from: MAI, to: OWNER, nft: exampleNfts.GINGER, amount: "1" },
   { ago: 31 * DAY + 200 * MINUTE, from: DAD, to: OWNER, token: HOLDINGS[0], amount: "0.8421" },
+  { ago: 44 * DAY, from: zeroAddress, to: OWNER, nft: exampleNfts.INK, amount: "1" },
+  { ago: 44 * DAY, from: zeroAddress, to: OWNER, nft: exampleNfts.CALICO, amount: "1" },
+  { ago: 60 * DAY, from: zeroAddress, to: OWNER, nft: exampleNfts.DIAMOND, amount: "1" },
+  { ago: 60 * DAY, from: zeroAddress, to: OWNER, nft: exampleNfts.TALL, amount: "1" },
+  { ago: 60 * DAY, from: zeroAddress, to: OWNER, nft: exampleNfts.GARLIC, amount: "1" },
 ];
 
-const FEES: Partial<Record<NetworkId, string>> = { 1: "0.000093", 8453: "0.0000021", 42161: "0.0000034" };
+const FEES: Partial<Record<NetworkId, string>> = { 1: "0.000093", 8453: "0.0000021", 42161: "0.0000034", 10: "0.0000004" };
 const TOLL_PERCENT = 5n;
 
 export function createExampleWallet(landingDelay = 2_500): ExampleWallet {
-  const owned = new Map(HOLDINGS.map((held) => [tokenKey(held), held.balance]));
+  const owned = new Map([
+    ...HOLDINGS.map((held) => [tokenKey(held), held.balance] as const),
+    ...HELD_NFTS.map((held) => [nftKey(held), BigInt(held.balance)] as const),
+  ]);
   /** What other people hold. Mai starts with a little, so that "before" is not zero. */
   const received = new Map<string, bigint>([[`${tokenKey(USDC_BASE)}>${MAI}`, parseUnits("75", 6)]]);
   const request = createStore<TransferDraft | null>(null);
@@ -111,16 +128,15 @@ export function createExampleWallet(landingDelay = 2_500): ExampleWallet {
     const { token: sending, to, amount } = draft;
     const { decimals } = coinOf(sending.chainId);
     const isCoin = sending.address === null;
-    const isContract = [STUBBORN_CONTRACT, ...HOLDINGS.flatMap((held) => held.address ?? [])].some((contract) =>
-      isAddressEqual(contract, to),
-    );
-    const refused = isCoin && isContract;
+    const contracts = [STUBBORN_CONTRACT, ...HOLDINGS.flatMap((held) => held.address ?? []), ...HELD_NFTS.map(({ contract }) => contract)];
+    const isContract = contracts.some((contract) => isAddressEqual(contract, to));
+    const refused = isContract && (isCoin || draft.nft !== undefined);
     const moved = refused || isAddressEqual(to, OWNER) ? 0n : amount;
     const arrives = sending.address === TOLL_BASE.address ? (moved * (100n - TOLL_PERCENT)) / 100n : moved;
-    const sender = owned.get(tokenKey(sending)) ?? 0n;
-    const recipient = received.get(`${tokenKey(sending)}>${to}`) ?? 0n;
+    const sender = owned.get(assetKey(draft)) ?? 0n;
+    const recipient = received.get(`${assetKey(draft)}>${to}`) ?? 0n;
     return {
-      refusal: refused ? { kind: "no-reason" } : null,
+      refusal: refused ? { kind: draft.nft ? "receiver" : "no-reason" } : null,
       source: "tried",
       sender: { before: sender, after: sender - moved },
       recipient: { before: recipient, after: recipient + arrives, isContract, isUsed: true },
@@ -132,37 +148,48 @@ export function createExampleWallet(landingDelay = 2_500): ExampleWallet {
   // The page is drawn on the server first, and has to come out the same in the browser.
   const now = Math.floor(Date.now() / MINUTE) * MINUTE;
   const history = (): HistoryPage => ({
-    transfers: PAST.map(({ ago, amount, token, ...sides }, index) => {
+    transfers: PAST.map(({ ago, amount, from, to, ...moved }, index): Transfer => {
       const hash = keccak256(stringToHex(`example history ${index}`));
-      const { chainId, address, symbol, decimals, logo } = token;
-      return {
-        ...sides,
-        id: hash,
-        hash,
-        status: "confirmed",
-        at: now - ago,
-        amount: parseUnits(amount, decimals),
-        token: { chainId, address, symbol, decimals, logo },
-      };
+      const base = { id: hash, hash, status: "confirmed", at: now - ago, from, to } as const;
+      if ("nft" in moved) {
+        return { ...base, amount: BigInt(amount), token: contractAsToken(moved.nft), nft: movedNft(moved.nft) };
+      }
+      return { ...base, amount: parseUnits(amount, moved.token.decimals), token: moved.token };
     }),
     completeSince: 0,
     next: null,
     unavailable: [],
   });
 
+  const nfts = (): NftPage => ({
+    nfts: HELD_NFTS.map((held) => ({ ...held, balance: String(owned.get(nftKey(held))) })).filter(({ balance }) => balance !== "0"),
+    next: null,
+    unavailable: [],
+  });
+  const nftHistory = (one: NftRef): HistoryPage => {
+    const all = history();
+    const isThis = (transfer: Transfer) => {
+      const nft = nftIn(transfer);
+      return nft && nftKey(nft) === nftKey(one);
+    };
+    return { ...all, transfers: all.transfers.filter(isThis) };
+  };
+
   const deliver = (draft: TransferDraft) => {
     const { sender, recipient } = facts(draft);
-    owned.set(tokenKey(draft.token), sender.after);
-    received.set(`${tokenKey(draft.token)}>${draft.to}`, recipient.after);
+    owned.set(assetKey(draft), sender.after);
+    received.set(`${assetKey(draft)}>${draft.to}`, recipient.after);
   };
 
   return {
     kind: "example",
     name: "Example wallet",
     address: OWNER,
-    ready: { tokens, facts, history },
+    ready: { tokens, facts, history, nfts, nftHistory },
     readTokens: async () => tokens(),
     readHistory: async () => history(),
+    readNfts: async () => nfts(),
+    readNftHistory: async (nft) => nftHistory(nft),
     readFacts: async (draft) => facts(draft),
     async readSpendable(held) {
       if (held.address !== null) return held.balance;

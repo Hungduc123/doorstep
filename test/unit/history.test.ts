@@ -46,6 +46,12 @@ it("only shows what this account sent", () => {
   expect(combineHistory([], [{ ...sent(1, "pending"), from: MAI }], ME)).toEqual([]);
 });
 
+it("remembers which NFT was sent, until the network lists it", () => {
+  const nft = { tokenId: "3", standard: "ERC-721", name: "Round Lantern", collection: "Lanterns", picture: null, isSpam: false } as const;
+  expect(combineHistory([], [{ ...sent(1, "pending"), nft }], ME)[0].nft).toEqual(nft);
+  expect(combineHistory([], [sent(1, "pending")], ME)[0]).not.toHaveProperty("nft");
+});
+
 it("borrows a logo from the token list", () => {
   const held = { ...usdc, name: "USD Coin", balance: 1n, price: 1, logo: "https://static.alchemyapi.io/images/1.png" };
   expect(combineHistory([page([transfer(1)])], [], ME, [held])[0].token.logo).toBe(held.logo);

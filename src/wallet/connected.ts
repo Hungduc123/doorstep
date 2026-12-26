@@ -4,6 +4,7 @@ import { getConnection, sendTransaction, switchChain } from "wagmi/actions";
 import { readFacts } from "./facts";
 import { transferFee } from "./fee";
 import { historyFromJson, type HistoryPageJson } from "./history";
+import { nftKey, type NftPage } from "./nft";
 import { readerFor } from "./reader";
 import type { Wallet } from "./source";
 import { fromJson, type TokenListJson } from "./token";
@@ -38,6 +39,11 @@ export function connectedWallet(config: Config, address: Address, name: string):
       historyFromJson(
         await read<HistoryPageJson>("/api/history", { address, ...(after ? { after } : {}) }, signal),
       ),
+
+    readNfts: (after, signal) => read<NftPage>("/api/nfts", { address, ...(after ? { after } : {}) }, signal),
+
+    readNftHistory: async (nft, signal) =>
+      historyFromJson(await read<HistoryPageJson>("/api/history", { address, nft: nftKey(nft) }, signal)),
 
     readFacts: (draft) => readFacts(readerFor(draft.token.chainId), draft),
 

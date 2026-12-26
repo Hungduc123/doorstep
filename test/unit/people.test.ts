@@ -1,6 +1,6 @@
 import type { Address } from "viem";
 import { expect, it } from "vitest";
-import { findPeople, readName, readRecipient, recentPeople } from "@/wallet/people";
+import { findPeople, peopleByUse, readName, readRecipient } from "@/wallet/people";
 import type { SentTransfer } from "@/wallet/sent";
 
 const at = (digit: string): Address => `0x${digit.repeat(40)}`;
@@ -21,9 +21,9 @@ it("finds people without accents or capitals, whoever starts with it first", () 
   expect(findPeople(saved, "nobody")).toEqual([]);
 });
 
-it("puts the people first that somebody sent to last", () => {
+it("puts the people first that somebody sent to last, and the others in order", () => {
   const sent = [{ to: at("1"), sentAt: 5 }, { to: at("2"), sentAt: 9 }, { to: at("1"), sentAt: 2 }] as SentTransfer[];
-  expect(names(recentPeople(saved, sent, 3))).toEqual(["Anh Đức", "Mẹ", "Exchange"]);
+  expect(names(peopleByUse(saved, sent))).toEqual(["Anh Đức", "Mẹ", "Exchange", "Mai"]);
 });
 
 it("does not allow two people with the same name", () => {

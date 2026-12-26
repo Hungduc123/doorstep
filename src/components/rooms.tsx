@@ -1,13 +1,18 @@
 import type { ComponentType } from "react";
 import type { House } from "@/state/use-house";
+import { findKnown } from "@/wallet/address";
 import { otherSide } from "@/wallet/history";
 import type { Address } from "viem";
 import { HistoryPanel } from "./history-panel";
+import { NftPanel } from "./nft-panel";
+import { NftView } from "./nft-view";
 import { PeoplePanel } from "./people-panel";
 import type { RoomId } from "./room-ids";
 import { SendPanel } from "./send-panel";
 import { TokenPanel } from "./token-panel";
 import { TransferPanel } from "./transfer-panel";
+
+type Owner = { address: Address; name: string };
 
 type Room = {
   name: string;
@@ -16,10 +21,22 @@ type Room = {
   /** The other side: what you can do with what you picked. */
   Action: ComponentType;
   /** Whose floor the other side stands on. */
-  whose(house: House): Address | null;
+  whose(house: House): Owner | null;
+  /** What is written on that floor as long as it belongs to nobody. */
+  nobody(house: House): string;
+  /** Picking something lays a new floor. In the others it takes a change in the form. */
+  laysFloor: boolean;
 };
 
-const recipient = (house: House) => house.sending.draft?.to ?? house.form.recipient;
+const nameFor = (house: House, address: Address | null, unknown: string): Owner | null =>
+  address && { address, name: findKnown(address, house.known)?.name ?? unknown };
+
+const sending = {
+  Action: SendPanel,
+  whose: (house: House) => nameFor(house, house.sending.draft?.to ?? house.form.recipient, "New address"),
+  nobody: () => "Who is it for?",
+  laysFloor: false,
+};
 
 /**
  * The parts of the app. A new one needs a name in room-ids.ts, and here a list
@@ -27,12 +44,24 @@ const recipient = (house: House) => house.sending.draft?.to ?? house.form.recipi
  * place in the navigation, on a phone as well.
  */
 export const rooms: Record<RoomId, Room> = {
-  tokens: { name: "Tokens", List: TokenPanel, Action: SendPanel, whose: recipient },
-  people: { name: "People", List: PeoplePanel, Action: SendPanel, whose: recipient },
+  tokens: { name: "Tokens", List: TokenPanel, ...sending },
+  nfts: {
+    name: "NFTs",
+    List: NftPanel,
+    Action: NftView,
+    // Anybody can copy a picture and a name, but not the address of the contract, and so not its tiles.
+    whose: (house) =>
+      house.isSendingNft ? sending.whose(house) : house.nft && { address: house.nft.contract, name: house.nft.collection },
+    nobody: ({ isSendingNft }) => (isSendingNft ? sending.nobody() : "Nothing here yet"),
+    laysFloor: true,
+  },
+  people: { name: "People", List: PeoplePanel, ...sending },
   history: {
     name: "History",
     List: HistoryPanel,
     Action: TransferPanel,
-    whose: ({ transfer, open }) => transfer && otherSide(transfer, open.wallet.address),
+    whose: (house) => nameFor(house, house.transfer && otherSide(house.transfer, house.open.wallet.address), "No name"),
+    nobody: () => "Nobody yet",
+    laysFloor: true,
   },
 };

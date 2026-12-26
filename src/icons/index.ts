@@ -1,11 +1,22 @@
 import type { StaticImageData } from "next/image";
 import { coinOf, type NetworkId } from "@/wallet/networks";
+import { EXAMPLE_COLLECTIONS } from "@/wallet/example-nfts";
+import { type Nft, nftKey, type NftRef } from "@/wallet/nft";
 import { type Token, tokenKey } from "@/wallet/token";
 import arbitrum from "./networks/arbitrum.svg";
 import base from "./networks/base.svg";
 import ethereum from "./networks/ethereum.svg";
 import optimism from "./networks/optimism.svg";
 import polygon from "./networks/polygon.svg";
+import catCalico from "./nfts/cat-calico.svg";
+import catGinger from "./nfts/cat-ginger.svg";
+import catInk from "./nfts/cat-ink.svg";
+import coffee from "./nfts/coffee.svg";
+import lanternDiamond from "./nfts/lantern-diamond.svg";
+import lanternGarlic from "./nfts/lantern-garlic.svg";
+import lanternRound from "./nfts/lantern-round.svg";
+import lanternStar from "./nfts/lantern-star.svg";
+import lanternTall from "./nfts/lantern-tall.svg";
 import arb from "./tokens/arb.png";
 import eth from "./tokens/eth.png";
 import eurc from "./tokens/eurc.png";
@@ -48,4 +59,32 @@ const logosByContract = new Map<string, StaticImageData>(
 export function logoOf(token: Pick<Token, "chainId" | "address" | "logo">): StaticImageData | string | null {
   if (token.address === null) return coinOf(token.chainId).symbol === "POL" ? pol : eth;
   return logosByContract.get(tokenKey(token)) ?? token.logo;
+}
+
+const { lanterns, cats, coffees } = EXAMPLE_COLLECTIONS;
+
+/** The pictures of the example. They come with the app, because the example cannot reach any network. */
+const picturesByNft = new Map<string, StaticImageData>(
+  (
+    [
+      [lanterns, "3", lanternRound],
+      [lanterns, "8", lanternGarlic],
+      [lanterns, "15", lanternStar],
+      [lanterns, "21", lanternDiamond],
+      [lanterns, "34", lanternTall],
+      [cats, "7", catGinger],
+      [cats, "12", catInk],
+      [cats, "40", catCalico],
+      [coffees, "1", coffee],
+    ] as const
+  ).map(([collection, tokenId, picture]) => [nftKey({ ...collection, tokenId }), picture]),
+);
+
+/** Pictures of an NFT, the best one first. The next one is for when that does not load. */
+export function picturesOf(nft: NftRef & Pick<Nft, "picture">, size: "small" | "large"): (StaticImageData | string)[] {
+  const own = picturesByNft.get(nftKey(nft));
+  if (own) return [own];
+  if (!nft.picture) return [];
+  const { small, large } = nft.picture;
+  return [...new Set(size === "large" ? [large, small] : [small, large])];
 }

@@ -4,11 +4,10 @@ import type { KnownAddress } from "@/wallet/address";
 import { judge } from "@/wallet/check";
 import type { Checked } from "@/wallet/send";
 import type { Wallet } from "@/wallet/source";
-import { tokenKey } from "@/wallet/token";
-import type { TransferDraft } from "@/wallet/transfer";
+import { assetKey, type TransferDraft } from "@/wallet/transfer";
 
 /** Two drafts with the same key are the same transfer. */
-export const draftKey = ({ from, to, token, amount }: TransferDraft) => [from, tokenKey(token), to, amount].join(" ");
+export const draftKey = (draft: TransferDraft) => [draft.from, assetKey(draft), draft.to, draft.amount].join(" ");
 
 export type CheckState = {
   /** The result for exactly the transfer that is on screen now, never for an older one. */

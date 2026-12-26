@@ -38,18 +38,22 @@ function key(): string {
   return value;
 }
 
-/** The tests replace both addresses with a local stand-in. */
+/** The tests replace these addresses with a local stand-in. */
 const dataUrl = () => `${process.env.ALCHEMY_DATA_URL ?? "https://api.g.alchemy.com/data/v1"}/${key()}`;
 const rpcUrl = (network: NetworkId) =>
   `${(process.env.ALCHEMY_RPC_URL ?? "https://{network}.g.alchemy.com/v2").replace("{network}", SLUGS[network])}/${key()}`;
 
-async function post(url: string, body: unknown): Promise<unknown> {
+const nftUrl = (network: NetworkId) =>
+  `${(process.env.ALCHEMY_NFT_URL ?? "https://{network}.g.alchemy.com/nft/v3").replace("{network}", SLUGS[network])}/${key()}`;
+
+const post = (url: string, body: unknown) =>
+  read(url, { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify(body) });
+
+async function read(url: string, request: RequestInit): Promise<unknown> {
   let response: Response;
   try {
     response = await fetch(url, {
-      method: "POST",
-      headers: { "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify(body),
+      ...request,
       signal: AbortSignal.timeout(TIMEOUT),
       cache: "no-store",
     });
@@ -72,6 +76,15 @@ export async function askNetwork(network: NetworkId, body: RpcCall | RpcCall[]):
     ...trials.map((call) => askOne(url, call)),
   ]);
   return Array.isArray(answers) ? [...answers, ...trialAnswers] : answers;
+}
+
+export async function askNfts(
+  network: NetworkId,
+  method: "getNFTsForOwner" | "getNFTMetadataBatch",
+  { query, body }: { query?: Record<string, string>; body?: unknown },
+): Promise<unknown> {
+  const url = `${nftUrl(network)}/${method}${query ? `?${new URLSearchParams(query)}` : ""}`;
+  return body ? post(url, body) : read(url, { headers: { accept: "application/json" } });
 }
 
 const isTrialRun = (call: RpcCall) => call.method === "eth_simulateV1";

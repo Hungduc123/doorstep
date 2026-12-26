@@ -2,16 +2,17 @@ import type { ReactNode } from "react";
 import { useHouse } from "@/state/use-house";
 import { useHydrated } from "@/state/use-hydrated";
 import { findKnown, findLookAlike, isNobody, shortAddress } from "@/wallet/address";
-import { exactAmount } from "@/wallet/amount";
 import { directionOf, otherSide, type Transfer } from "@/wallet/history";
 import { networkById } from "@/wallet/networks";
+import { nftIn, nftKey, shortId } from "@/wallet/nft";
 import { CopyButton } from "./copy-button";
 import { OutsideIcon } from "./icons";
+import { NftPicture } from "./nft-picture";
 import { Notice } from "./notice";
 import { FullAddress } from "./plate";
 import { TokenMark } from "./token-mark";
 import styles from "./transfer-panel.module.css";
-import { nameOf, STATUS, whose } from "./words";
+import { nameOf, nameOfMoved, STATUS, whose } from "./words";
 
 const when = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeStyle: "short" });
 
@@ -23,24 +24,35 @@ export function TransferPanel() {
   const hydrated = useHydrated();
   if (!hydrated || !transfer) return <p>Pick a transfer on the left to see more about it.</p>;
 
-  const { token, amount, status, at, hash } = transfer;
+  const { token, status, at, hash } = transfer;
   const owner = open.wallet.address;
   const direction = directionOf(transfer, owner);
   const person = otherSide(transfer, owner);
   const lookAlike = findLookAlike(person, known);
   const name = findKnown(person, known)?.name;
+  const nft = nftIn(transfer);
 
   return (
     <section aria-labelledby="transfer-title">
       <h2 id="transfer-title" className={styles.title}>
         {status === "confirmed" ? TITLE[direction] : STATUS[status]}
       </h2>
-      <p className={styles.amount}>
-        <TokenMark token={token} />
-        <span translate="no">
-          {exactAmount(amount, token.decimals)} {token.symbol}
-        </span>
-      </p>
+      {nft ? (
+        <div className={styles.nft}>
+          <div className={styles.frame}>
+            <NftPicture key={nftKey(nft)} nft={nft} size="small" />
+          </div>
+          <div translate="no">
+            <p className={styles.piece}>{nameOfMoved(transfer)}</p>
+            <p>{nft.collection}</p>
+          </div>
+        </div>
+      ) : (
+        <p className={styles.amount}>
+          <TokenMark token={token} />
+          <span translate="no">{nameOfMoved(transfer)}</span>
+        </p>
+      )}
 
       {lookAlike && (
         <Notice level="stop" title={`This is not ${whose(lookAlike)}`}>
@@ -51,12 +63,23 @@ export function TransferPanel() {
         </Notice>
       )}
 
+      {nft?.isSpam && (
+        <Notice level="stop" title="Nobody asked for this one">
+          <p>Alchemy lists its maker as spam. Prizes like this lead to sites that empty your wallet.</p>
+        </Notice>
+      )}
+
       <dl className={styles.facts}>
         <Fact title={direction === "received" ? "From" : "To"}>
           {name && <strong translate="no">{name}</strong>}
           <FullAddress address={person} />
         </Fact>
         <Fact title="Network">{networkById(token.chainId).name}</Fact>
+        {nft && (
+          <Fact title="Number">
+            <code>{shortId(nft.tokenId)}</code>
+          </Fact>
+        )}
         <Fact title="When">{when.format(at)}</Fact>
         {status !== "confirmed" && <Fact title="Status">{STATUS[status]}</Fact>}
         <Fact title="Transaction">
@@ -68,7 +91,7 @@ export function TransferPanel() {
         </Fact>
       </dl>
 
-      {!lookAlike && !isNobody(person) && direction !== "to-yourself" && (
+      {!lookAlike && !nft?.isSpam && !isNobody(person) && direction !== "to-yourself" && (
         <button
           type="button"
           className={`button ${styles.again}`}

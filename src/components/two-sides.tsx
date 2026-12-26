@@ -4,7 +4,6 @@ import type { CSSProperties, MouseEvent, ReactNode } from "react";
 import { Landings } from "@/state/landings";
 import type { OpenWallet } from "@/state/open-wallet";
 import { HouseProvider, useMakeHouse } from "@/state/use-house";
-import { findKnown } from "@/wallet/address";
 import { Floor } from "./floor";
 import { Header } from "./header";
 import { BackIcon } from "./icons";
@@ -29,9 +28,9 @@ type Props = {
 export function TwoSides({ open, base, children }: Props) {
   const house = useMakeHouse(open, base);
   const { wallet } = open;
-  const { name, List, Action, whose } = rooms[house.room];
-  const person = whose(house);
-  const theirLook = person ? lookFor(person) : bareLook;
+  const { name, List, Action, whose, nobody, laysFloor } = rooms[house.room];
+  const owner = whose(house);
+  const theirLook = owner ? lookFor(owner.address) : bareLook;
   const mark = { "--their-ink": theirLook["--ink"], "--their-wall": theirLook["--wall"] } as CSSProperties;
 
   const links = ROOM_IDS.map((id) => (
@@ -55,7 +54,7 @@ export function TwoSides({ open, base, children }: Props) {
         <a className="skip-link" href="#theirs">
           Skip to the right side
         </a>
-        <Header>{children}</Header>
+        <Header rooms={links}>{children}</Header>
         <Landings open={open} />
 
         <main className={styles.sides}>
@@ -64,26 +63,21 @@ export function TwoSides({ open, base, children }: Props) {
               <Plate name={wallet.name} address={wallet.address} />
             </Floor>
             <div className={styles.content}>
-              <nav className={styles.rooms} aria-label="Your wallet">
-                {links}
-              </nav>
               <List />
             </div>
           </div>
 
           <div id="theirs" className={`${styles.side} ${styles.theirs}`} style={theirLook}>
-            <Floor side="theirs" key={person} laying={person !== null && (house.form.touched || house.room === "history")}>
-              {person ? (
-                <Plate name={findKnown(person, house.known)?.name ?? (house.room === "history" ? "No name" : "New address")} address={person} full />
-              ) : (
-                <p className={styles.nobody}>{house.room === "history" ? "Nobody yet" : "Who is it for?"}</p>
-              )}
-            </Floor>
-            <div className={styles.content}>
-              <button type="button" className={styles.back} onClick={() => house.setSide("mine")}>
-                <BackIcon /> {name}
-              </button>
-              <Action />
+            <div className={styles.pinned}>
+              <Floor side="theirs" key={owner?.address} laying={owner !== null && (laysFloor || house.form.touched)}>
+                {owner ? <Plate {...owner} full /> : <p className={styles.nobody}>{nobody(house)}</p>}
+              </Floor>
+              <div id="action" className={styles.content}>
+                <button type="button" id="back" className={styles.back} onClick={() => house.setSide("mine")}>
+                  <BackIcon /> {name}
+                </button>
+                <Action />
+              </div>
             </div>
           </div>
         </main>

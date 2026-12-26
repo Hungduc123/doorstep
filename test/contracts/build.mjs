@@ -20,7 +20,9 @@ const output = JSON.parse(
 const errors = (output.errors ?? []).filter((error) => error.severity === "error");
 if (errors.length > 0) throw new Error(errors.map((error) => error.formattedMessage).join("\n"));
 
-const contracts = Object.entries(output.contracts["TestContracts.sol"]).map(
+// An interface has no code of its own.
+const compiled = Object.entries(output.contracts["TestContracts.sol"]).filter(([, { evm }]) => evm.bytecode.object);
+const contracts = compiled.map(
   ([name, { abi, evm }]) =>
     `export const ${name[0].toLowerCase()}${name.slice(1)} = {\n  abi: ${JSON.stringify(abi)},\n  bytecode: "0x${evm.bytecode.object}",\n} as const;\n`,
 );

@@ -1,4 +1,4 @@
-import { decodeFunctionData, erc20Abi } from "viem";
+import { decodeFunctionData, erc1155Abi, erc20Abi, erc721Abi } from "viem";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { addSent, changeSent, readAddresses, readSent, requestOf, saveAddress, type SentTransfer } from "@/wallet/sent";
 import { createSavedStore } from "@/wallet/store";
@@ -23,6 +23,39 @@ it("rebuilds the signed transaction from what was saved", () => {
     args: [sent.to, 250_000_000n],
   });
   expect(requestOf({ ...sent, token: { ...sent.token, address: null } })).toMatchObject({ to: sent.to, value: 250_000_000n });
+});
+
+describe("a saved NFT", () => {
+  const picture = {
+    small: "https://res.cloudinary.com/alchemyapi/image/upload/thumbnailv2/1",
+    large: "https://res.cloudinary.com/alchemyapi/image/upload/convert-png/1",
+  };
+  const nft = { tokenId: "15", standard: "ERC-721", name: "Star", collection: "Lanterns", picture, isSpam: false } as const;
+  const lantern: SentTransfer = { ...sent, amount: "1", token: { ...sent.token, symbol: "Lanterns", decimals: 0 }, nft };
+
+  it("becomes the same transaction again, in the variant that asks contracts first", () => {
+    const read = (saved: SentTransfer) => requestOf(readSent(JSON.parse(JSON.stringify([saved])))[0]);
+    expect(read(lantern)).toMatchObject({ to: sent.token.address, value: 0n });
+    expect(decodeFunctionData({ abi: erc721Abi, data: read(lantern).data! })).toEqual({
+      functionName: "safeTransferFrom",
+      args: [sent.from, sent.to, 15n],
+    });
+    const many: SentTransfer = { ...lantern, amount: "2", nft: { ...nft, standard: "ERC-1155" } };
+    expect(decodeFunctionData({ abi: erc1155Abi, data: read(many).data! })).toEqual({
+      functionName: "safeTransferFrom",
+      args: [sent.from, sent.to, 15n, 2n, "0x"],
+    });
+  });
+
+  it("is used only when it is complete, and with a picture that we can trust", () => {
+    expect(readSent([lantern])).toEqual([lantern]);
+    for (const broken of [{ tokenId: "0x1" }, { tokenId: 15 }, { standard: "ERC-20" }, { name: null }, { isSpam: "no" }]) {
+      expect(readSent([{ ...lantern, nft: { ...nft, ...broken } }]), JSON.stringify(broken)).toEqual([]);
+    }
+    expect(readSent([{ ...lantern, token: { ...lantern.token, address: null } }])).toEqual([]);
+    const elsewhere = { ...nft, picture: { ...picture, small: "https://somebody.example/1.png" } };
+    expect(readSent([{ ...lantern, nft: elsewhere }])[0].nft!.picture).toBeNull();
+  });
 });
 
 it("keeps the newest transfers and changes only the right one", () => {

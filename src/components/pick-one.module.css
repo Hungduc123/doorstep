@@ -1,0 +1,32 @@
+/* Three tiles in a frame. The dark one is picked, like in a switch. */
+.group {
+  display: flex;
+  min-width: 0;
+  margin: 0;
+  padding: 3px;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--corner);
+}
+
+.one {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 35px;
+  padding-inline: 14px;
+  font-weight: 600;
+}
+
+.one:hover {
+  background: var(--wash);
+}
+
+.one:has(:checked) {
+  background: var(--ink);
+  color: #fff;
+}
+
+.one:has(:focus-visible) {
+  outline: 3px solid var(--ink);
+  outline-offset: 4px;
+}

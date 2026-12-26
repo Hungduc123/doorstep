@@ -2,6 +2,8 @@ import { type Address, getAddress, type Hash, isAddress, isHash } from "viem";
 import type { SavedAddress } from "./address";
 import { readLogo } from "./logo";
 import { isNetworkId, type NetworkId } from "./networks";
+import type { MovedNft } from "./nft";
+import { readPicture } from "./picture";
 import { createSavedStore } from "./store";
 import type { Token } from "./token";
 import type { Landing, SentRequest } from "./track";
@@ -19,6 +21,8 @@ export type SentTransfer = {
   to: Address;
   amount: string;
   token: Pick<Token, "chainId" | "address" | "symbol" | "decimals" | "logo">;
+  /** Set when it was an NFT, like in a draft. */
+  nft?: MovedNft;
 };
 
 export function sentTransfer(draft: TransferDraft, hash: Hash, sentAt: number): SentTransfer {
@@ -32,18 +36,14 @@ export function sentTransfer(draft: TransferDraft, hash: Hash, sentAt: number): 
     to: draft.to,
     amount: draft.amount.toString(),
     token: { chainId, address, symbol, decimals, logo },
+    ...(draft.nft && { nft: draft.nft }),
   };
 }
 
 /** The transaction as it was signed, rebuilt from what was saved. */
 export function requestOf(sent: SentTransfer): SentRequest {
-  const token = sent.token as Token;
-  return {
-    hash: sent.hash,
-    from: sent.from,
-    nonce: sent.nonce,
-    ...toRequest({ token, to: sent.to, amount: BigInt(sent.amount) }),
-  };
+  const { hash, from, to, nonce, nft } = sent;
+  return { hash, from, nonce, ...toRequest({ from, to, token: sent.token as Token, amount: BigInt(sent.amount), nft }) };
 }
 
 const MAX_SAVED = 50;
@@ -102,8 +102,27 @@ export function readSent(json: unknown): SentTransfer[] {
       isNetworkId(token.chainId as NetworkId) &&
       (token.address === null || isPlainAddress(token.address)) &&
       typeof token.symbol === "string" &&
-      typeof token.decimals === "number"
+      typeof token.decimals === "number" &&
+      (entry.nft === undefined || (isObject(entry.nft) && isMovedNft(entry.nft) && token.address !== null))
     );
   });
-  return list.map((entry) => ({ ...entry, token: { ...entry.token, logo: readLogo(entry.token.logo) } }));
+  return list.map((entry) => ({
+    ...entry,
+    token: { ...entry.token, logo: readLogo(entry.token.logo) },
+    ...(entry.nft && { nft: { ...entry.nft, picture: readPictures(entry.nft.picture) } }),
+  }));
+}
+
+const isMovedNft = ({ tokenId, standard, name, collection, isSpam }: Loose) =>
+  typeof tokenId === "string" &&
+  /^\d{1,78}$/.test(tokenId) &&
+  (standard === "ERC-721" || standard === "ERC-1155") &&
+  typeof name === "string" &&
+  typeof collection === "string" &&
+  typeof isSpam === "boolean";
+
+function readPictures(picture: unknown): MovedNft["picture"] {
+  if (!isObject(picture)) return null;
+  const [small, large] = [readPicture(picture.small), readPicture(picture.large)];
+  return small && large ? { small, large } : null;
 }

@@ -1,26 +1,32 @@
-import Image from "next/image";
 import { useState } from "react";
-import { networkIcons } from "@/icons";
 import { useHouse } from "@/state/use-house";
 import { useHydrated } from "@/state/use-hydrated";
 import { problemOf } from "@/state/use-reading";
-import { findKnown } from "@/wallet/address";
 import { formatAmount } from "@/wallet/amount";
-import { directionOf, otherSide, type Transfer } from "@/wallet/history";
+import { directionOf, type Transfer } from "@/wallet/history";
 import { networkById, networks } from "@/wallet/networks";
 import { Dropdown } from "./dropdown";
+import { Fold } from "./fold";
 import styles from "./history-panel.module.css";
-import { ChevronIcon } from "./icons";
+import { NetworkLine } from "./network-line";
 import { Notice } from "./notice";
+import panel from "./panel.module.css";
+import { Party } from "./party";
+import { PickOne } from "./pick-one";
 import { ReadProblem } from "./read-problem";
 import { LoadingRows, Row, Rows } from "./row";
-import { Tile } from "./tile";
 import line from "./token-line.module.css";
-import { TokenMark } from "./token-mark";
-import { Who } from "./who";
+import { TransferMark } from "./token-mark";
 import { STATUS } from "./words";
 
 const ALL = "all";
+const KINDS = [
+  { value: "all", text: "All" },
+  { value: "tokens", text: "Tokens" },
+  { value: "nfts", text: "NFTs" },
+] as const;
+type Kind = (typeof KINDS)[number]["value"];
+
 const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
 const day = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long" });
 const oldDay = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric" });
@@ -35,38 +41,32 @@ function dayName(at: number, now: Date): string {
 
 /** Everything that came in and went out, on every network, with the newest first. */
 export function HistoryPanel() {
-  const { history, bait: allBait, historyQuery } = useHouse();
+  const { history, bait: allBait, spam: allSpam, historyQuery } = useHouse();
   const { data, error, isPending, isFetchingNextPage, hasNextPage, fetchNextPage, refetch } = historyQuery;
   const [network, setNetwork] = useState(ALL);
+  const [kind, setKind] = useState<Kind>("all");
   const hydrated = useHydrated();
 
   if (!hydrated || (isPending && history.length === 0)) return <LoadingRows>Loading your history</LoadingRows>;
 
-  const isShown = ({ token }: Transfer) => network === ALL || String(token.chainId) === network;
-  const shown = history.filter(isShown);
-  const bait = allBait.filter(isShown);
+  const isShown = ({ token, nft }: Transfer) =>
+    (network === ALL || String(token.chainId) === network) && (kind === "all" || (kind === "nfts") === Boolean(nft));
+  const [shown, bait, spam] = [history, allBait, allSpam].map((list) => list.filter(isShown));
   const days = Map.groupBy(shown, ({ at }) => dayName(at, new Date()));
   const missing = [...new Set(data?.pages.flatMap((page) => page.unavailable) ?? [])].map((id) => networkById(id).name);
 
   return (
     <section aria-label="History">
-      <div className={styles.head}>
+      <div className={panel.head}>
+        <PickOne<Kind> label="What to show" value={kind} choices={KINDS} onChange={setKind} />
         <Dropdown
           label="Network"
+          className={panel.filter}
           value={network}
           onChange={setNetwork}
           choices={[
             { value: ALL, text: "All networks", content: "All networks" },
-            ...networks.map(({ id, name, testnet }) => ({
-              value: String(id),
-              text: name,
-              content: (
-                <span className={styles.network}>
-                  <Image src={networkIcons[id]} alt="" data-test={testnet || undefined} />
-                  {name}
-                </span>
-              ),
-            })),
+            ...networks.map(({ id, name }) => ({ value: String(id), text: name, content: <NetworkLine id={id} name={name} /> })),
           ]}
         />
       </div>
@@ -81,26 +81,24 @@ export function HistoryPanel() {
         </Notice>
       )}
       {!error && shown.length === 0 && (
-        <p className={styles.empty}>
-          {network === ALL ? "Nothing has come in or gone out yet." : `Nothing on ${networks.find(({ id }) => String(id) === network)!.name} yet.`}
+        <p className={panel.empty}>
+          {network === ALL && kind === "all"
+            ? "Nothing has come in or gone out yet."
+            : `No ${{ all: "transfers", tokens: "tokens", nfts: "NFTs" }[kind]}${network === ALL ? "" : ` on ${networks.find(({ id }) => String(id) === network)!.name}`} ${hasNextPage ? "in this part of your history" : "yet"}.`}
         </p>
       )}
 
       {[...days].map(([name, list]) => (
         <div key={name} className={styles.day}>
           <h2>{name}</h2>
-          <Rows>
-            {list.map((transfer) => (
-              <TransferRow key={transfer.id} transfer={transfer} />
-            ))}
-          </Rows>
+          <TransferRows transfers={list} />
         </div>
       ))}
 
       {hasNextPage && (
         <button
           type="button"
-          className={`button-outline ${styles.more}`}
+          className={`button-outline ${panel.more}`}
           aria-disabled={isFetchingNextPage}
           onClick={() => !isFetchingNextPage && fetchNextPage()}
         >
@@ -109,51 +107,51 @@ export function HistoryPanel() {
       )}
 
       {bait.length > 0 && (
-        <details className={styles.bait}>
-          <summary>
-            {bait.length} from an address that imitates somebody <ChevronIcon />
-          </summary>
-          <p>Scammers send a tiny amount, so that you copy their address from here instead of the real one.</p>
-          <Rows>
-            {bait.map((transfer) => (
-              <TransferRow key={transfer.id} transfer={transfer} />
-            ))}
-          </Rows>
-        </details>
+        <Fold
+          title={`${bait.length} from an address that imitates somebody`}
+          why="Scammers send a tiny amount, so that you copy their address from here instead of the real one."
+        >
+          <TransferRows transfers={bait} />
+        </Fold>
+      )}
+      {spam.length > 0 && (
+        <Fold
+          title={`${spam.length} ${spam.length === 1 ? "NFT" : "NFTs"} that nobody asked for`}
+          why="Alchemy lists the makers of these as spam. Do not open links that they show."
+        >
+          <TransferRows transfers={spam} />
+        </Fold>
       )}
     </section>
   );
 }
 
+const TransferRows = ({ transfers }: { transfers: readonly Transfer[] }) => (
+  <Rows>
+    {transfers.map((transfer) => (
+      <TransferRow key={transfer.id} transfer={transfer} />
+    ))}
+  </Rows>
+);
+
 function TransferRow({ transfer }: { transfer: Transfer }) {
-  const { open, known, transfer: picked, pickTransfer } = useHouse();
-  const { token, amount, status, at } = transfer;
-  const owner = open.wallet.address;
-  const direction = directionOf(transfer, owner);
-  const person = otherSide(transfer, owner);
+  const { open, transfer: picked, pickTransfer } = useHouse();
+  const { token, nft, amount, status, at } = transfer;
+  const direction = directionOf(transfer, open.wallet.address);
   const sign = status !== "confirmed" || direction === "to-yourself" ? "" : direction === "sent" ? "−" : "+";
 
   return (
     <Row isPicked={picked?.id === transfer.id} onPick={() => pickTransfer(transfer)}>
       <span className={line.line}>
-        <TokenMark token={token} />
+        <TransferMark transfer={transfer} />
         <span className={line.names}>
-          <span className={styles.who}>
-            {direction === "to-yourself" ? (
-              "Sent to yourself"
-            ) : (
-              <>
-                {direction === "sent" ? "To" : "From"} <Tile address={person} size="tiny" />{" "}
-                <Who address={person} name={findKnown(person, known)?.name} />
-              </>
-            )}
-          </span>
+          <Party transfer={transfer} />{" "}
           <span className={line.soft}>
-            {token.symbol} on {networkById(token.chainId).name}
+            {nft?.name ?? token.symbol} on {networkById(token.chainId).name}
           </span>
         </span>
         <span className={line.numbers}>
-          <span className={line.amount} data-direction={direction}>
+          <span className={line.amount}>
             {sign}
             {formatAmount(amount, token.decimals)}
           </span>

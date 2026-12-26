@@ -4,7 +4,7 @@ import type { TransferDraft } from "./transfer";
 
 /** Why the network would refuse a transfer. */
 export type Refusal = {
-  kind: "balance" | "paused" | "blocked" | "no-reason" | "other";
+  kind: "balance" | "paused" | "blocked" | "receiver" | "no-reason" | "other";
   /** The contract's own words, when it gave any. */
   words?: string;
 };

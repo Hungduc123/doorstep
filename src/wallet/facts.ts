@@ -4,9 +4,12 @@ import {
   decodeErrorResult,
   decodeFunctionResult,
   encodeFunctionData,
+  erc1155Abi,
   erc20Abi,
+  erc721Abi,
   type Hex,
   InsufficientFundsError,
+  isAddressEqual,
   isHex,
   parseAbi,
   type PublicClient,
@@ -25,8 +28,11 @@ export async function readFacts(client: PublicClient, draft: TransferDraft): Pro
     client.getTransactionCount({ address: draft.to }),
   ]);
   const { gas, ...result } = trial;
+  // Contracts of NFTs have many ways to say this, and some say it in a way that hides the reason.
+  const isGone = draft.nft && result.refusal && result.sender.before < draft.amount;
   return {
     ...result,
+    refusal: isGone ? { kind: "balance" } : result.refusal,
     coins,
     fee: await transferFee(client, draft, gas),
     recipient: {
@@ -58,32 +64,21 @@ async function tryTransfer(client: PublicClient, draft: TransferDraft): Promise<
 }
 
 async function tryToken(client: PublicClient, draft: TransferDraft, token: Address): Promise<Trial> {
-  const balance = (owner: Address) => ({
-    account: draft.from,
-    to: token,
-    data: encodeFunctionData({ abi: erc20Abi, functionName: "balanceOf", args: [owner] }),
-  });
+  const [sender, recipient] = [holdingOf(draft, draft.from), holdingOf(draft, draft.to)];
+  const ask = ({ data }: Holding) => ({ account: draft.from, to: token, data });
   const [block] = await client.simulateBlocks({
-    blocks: [
-      {
-        calls: [
-          balance(draft.from),
-          balance(draft.to),
-          { account: draft.from, ...toRequest(draft) },
-          balance(draft.from),
-          balance(draft.to),
-        ],
-      },
-    ],
+    blocks: [{ calls: [ask(sender), ask(recipient), { account: draft.from, ...toRequest(draft) }, ask(sender), ask(recipient)] }],
   });
   const [senderBefore, recipientBefore, transfer, senderAfter, recipientAfter] = block.calls;
-  const before = readUint(senderBefore.data);
+  const read = (holding: Holding, { status, data }: (typeof block.calls)[number]) =>
+    holding.read(status === "success" ? data : undefined);
+  const before = read(sender, senderBefore);
   return {
     source: "tried",
     refusal: transfer.status === "success" ? null : explainRefusal(transfer.data, before >= draft.amount),
     gas: transfer.maxUsedGas ?? transfer.gasUsed,
-    sender: { before, after: readUint(senderAfter.data) },
-    recipient: { before: readUint(recipientBefore.data), after: readUint(recipientAfter.data) },
+    sender: { before, after: read(sender, senderAfter) },
+    recipient: { before: read(recipient, recipientBefore), after: read(recipient, recipientAfter) },
   };
 }
 
@@ -141,13 +136,42 @@ function afterTransfer({ from, to, amount }: TransferDraft, sender: bigint, reci
   };
 }
 
-function readBalance(client: PublicClient, { token }: TransferDraft, owner: Address): Promise<bigint> {
-  if (token.address === null) return client.getBalance({ address: owner });
-  return client.readContract({ address: token.address, abi: erc20Abi, functionName: "balanceOf", args: [owner] });
+async function readBalance(client: PublicClient, draft: TransferDraft, owner: Address): Promise<bigint> {
+  const { address } = draft.token;
+  if (address === null) return client.getBalance({ address: owner });
+  const { data, read } = holdingOf(draft, owner);
+  const answer = await client.call({ to: address, data }).catch((error: unknown) => {
+    if (draft.nft && refusalFrom(error, true)) return { data: undefined };
+    throw error;
+  });
+  return read(answer.data);
 }
 
-const readUint = (data: Hex | undefined): bigint =>
-  decodeFunctionResult({ abi: erc20Abi, functionName: "balanceOf", data: data ?? "0x" });
+/** The question how much somebody has of what moves, and how to read the answer. */
+type Holding = { data: Hex; read(answer: Hex | undefined): bigint };
+
+function holdingOf({ nft }: TransferDraft, owner: Address): Holding {
+  if (!nft) {
+    return {
+      data: encodeFunctionData({ abi: erc20Abi, functionName: "balanceOf", args: [owner] }),
+      read: (answer = "0x") => decodeFunctionResult({ abi: erc20Abi, functionName: "balanceOf", data: answer }),
+    };
+  }
+  const id = BigInt(nft.tokenId);
+  // A contract refuses to talk about an NFT that is gone. Then nobody has it.
+  if (nft.standard === "ERC-1155") {
+    return {
+      data: encodeFunctionData({ abi: erc1155Abi, functionName: "balanceOf", args: [owner, id] }),
+      read: (answer) => (answer ? decodeFunctionResult({ abi: erc1155Abi, functionName: "balanceOf", data: answer }) : 0n),
+    };
+  }
+  return {
+    // Here balanceOf counts the whole collection, which says nothing about this one.
+    data: encodeFunctionData({ abi: erc721Abi, functionName: "ownerOf", args: [id] }),
+    read: (answer) =>
+      answer && isAddressEqual(decodeFunctionResult({ abi: erc721Abi, functionName: "ownerOf", data: answer }), owner) ? 1n : 0n,
+  };
+}
 
 /** Errors that common token contracts use instead of a sentence. */
 const tokenErrors = parseAbi([
@@ -155,6 +179,10 @@ const tokenErrors = parseAbi([
   "error ERC20InvalidReceiver(address receiver)",
   "error InsufficientBalance()",
   "error EnforcedPause()",
+  "error ERC721InvalidReceiver(address receiver)",
+  "error ERC1155InvalidReceiver(address receiver)",
+  "error TransferToNonERC721ReceiverImplementer()",
+  "error TransferToNonERC1155ReceiverImplementer()",
 ]);
 
 /** Some old contracts, such as WETH, give no reason at all. Then the balance may explain it. */
@@ -175,7 +203,9 @@ export function explainRefusal(data: Hex | undefined, hasEnough: boolean): Refus
       ? "paused"
       : /blacklist|blocklist|blocked|denied|frozen|sanction/i.test(words)
         ? "blocked"
-        : "other";
+        : /ERC(721|1155) ?Receiver|ERC(721|1155)InvalidReceiver|UNSAFE_RECIPIENT/i.test(words)
+          ? "receiver"
+          : "other";
   return { kind, words: cleanLabel(words, 120) };
 }
 

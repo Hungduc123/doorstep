@@ -13,6 +13,28 @@
   font: 700 2.25rem / 1.1 var(--sign);
 }
 
+/* A picture as large as on the wall, in the same frame as in the room of the NFTs. */
+.nft {
+  display: grid;
+  grid-template-columns: calc(2 * var(--tile)) minmax(0, 1fr);
+  align-items: center;
+  gap: 20px;
+  padding-block: 10px 20px;
+}
+
+.frame {
+  aspect-ratio: 1;
+  border: 5px solid var(--ink);
+  outline: 1.5px solid #fff;
+  outline-offset: -4px;
+  overflow: hidden;
+}
+
+.piece {
+  overflow-wrap: anywhere;
+  font: 700 1.875rem / 1.1 var(--sign);
+}
+
 .facts {
   margin-top: 8px;
   border-top: 1px solid var(--line);

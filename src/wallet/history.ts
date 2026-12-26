@@ -1,6 +1,7 @@
 import { type Address, type Hash, isAddressEqual } from "viem";
 import { findLookAlike, type KnownAddress } from "./address";
 import type { NetworkId } from "./networks";
+import type { MovedNft } from "./nft";
 import type { SentTransfer } from "./sent";
 import type { Token } from "./token";
 
@@ -15,6 +16,8 @@ export type Transfer = {
   to: Address;
   amount: bigint;
   token: SentTransfer["token"];
+  /** Set when it was an NFT. The token is then its contract, and the amount is how many of them moved. */
+  nft?: MovedNft;
 };
 
 export type HistoryPage = {
@@ -63,9 +66,9 @@ export function combineHistory(
     }
   }
   const recorded = new Set([...all.values()].map(({ hash }) => hash));
-  for (const { id, hash, status, sentAt, from, to, amount, token } of sent) {
+  for (const { id, hash, status, sentAt, from, to, amount, token, nft } of sent) {
     if (!isAddressEqual(from, owner) || recorded.has(hash) || sentAt < completeSince) continue;
-    all.set(id, { id, hash, status, at: sentAt, from, to, amount: BigInt(amount), token });
+    all.set(id, { id, hash, status, at: sentAt, from, to, amount: BigInt(amount), token, ...(nft && { nft }) });
   }
   // The wallet's own token list may have a logo that the history does not have.
   const logos = new Map(tokens.map((token) => [`${token.chainId}:${token.address}`, token.logo]));

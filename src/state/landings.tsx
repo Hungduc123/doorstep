@@ -23,10 +23,8 @@ function Landing({ open, sent }: { open: OpenWallet; sent: SentTransfer }) {
     const start = list.get().find((entry) => entry.id === id);
     if (!start) return;
 
-    const refresh = () => {
-      void queryClient.invalidateQueries({ queryKey: ["tokens"] });
-      void queryClient.invalidateQueries({ queryKey: ["check"] });
-    };
+    const outdated = ["tokens", "check", ...(start.nft ? ["nfts", "nft-history"] : [])];
+    const refresh = () => outdated.forEach((queryKey) => void queryClient.invalidateQueries({ queryKey: [queryKey] }));
     wallet
       .waitForLanding(start.token.chainId, requestOf(start), {
         signal: controller.signal,

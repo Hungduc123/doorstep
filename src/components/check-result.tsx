@@ -14,6 +14,8 @@ import { describe, formatCoins, whose, YOU } from "./words";
 
 type Props = {
   draft: TransferDraft | null;
+  /** False for an NFT that there is only one of. */
+  needsAmount: boolean;
   check: CheckState;
   /** The recipient's name, or something to call them. */
   recipient: string;
@@ -23,13 +25,13 @@ type Props = {
 };
 
 /** What the network says will happen, before anything is signed. */
-export function CheckResult({ draft, check, recipient, coinPrice, onReplaceAddress }: Props) {
+export function CheckResult({ draft, needsAmount, check, recipient, coinPrice, onReplaceAddress }: Props) {
   const { checked, failed, retry } = check;
   return (
     <section className={styles.result} aria-labelledby="result-title" aria-live="polite">
       <h3 id="result-title">What will happen</h3>
       {!draft ? (
-        <p>Fill in an amount and an address first.</p>
+        <p>{needsAmount ? "Fill in an amount and an address first." : "Fill in an address first."}</p>
       ) : checked ? (
         <Answer
           draft={draft}
@@ -54,7 +56,7 @@ export function CheckResult({ draft, check, recipient, coinPrice, onReplaceAddre
   );
 }
 
-function Answer({ draft, checked, recipient, coinPrice, onReplaceAddress }: Omit<Props, "check" | "draft"> & { draft: TransferDraft; checked: Checked }) {
+function Answer({ draft, checked, recipient, coinPrice, onReplaceAddress }: Omit<Props, "check" | "draft" | "needsAmount"> & { draft: TransferDraft; checked: Checked }) {
   const { facts, findings } = checked;
   const warnings = findings.filter((finding) => finding.level !== "note");
   const notes = findings.filter((finding) => finding.level === "note");
@@ -114,7 +116,7 @@ function Balances({ draft, facts, recipient, coinPrice }: Pick<Props, "recipient
             <th scope="row">{who}</th>
             <td>{show(before, digits)}</td>
             <td>
-              <strong>{show(after, digits)}</strong> {symbol}
+              <strong>{show(after, digits)}</strong> {!draft.nft && symbol}
             </td>
           </tr>
         ))}

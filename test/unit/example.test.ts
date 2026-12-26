@@ -4,6 +4,8 @@ import { differences, readAddress } from "@/wallet/address";
 import { judge } from "@/wallet/check";
 import { type Answer, createExampleWallet, exampleAddresses, exampleCases } from "@/wallet/example";
 import { readAmount } from "@/wallet/amount";
+import { directionOf } from "@/wallet/history";
+import { contractAsToken, movedNft, nftKey } from "@/wallet/nft";
 import { requestOf, sentTransfer } from "@/wallet/sent";
 import { tokenKey } from "@/wallet/token";
 import type { TransferDraft } from "@/wallet/transfer";
@@ -23,6 +25,8 @@ it("uses addresses with a correct checksum", () => {
     ...exampleAddresses.map(({ address }) => address),
     ...exampleCases.map(({ to }) => to),
     ...wallet.ready!.tokens().tokens.flatMap(({ address }) => address ?? []),
+    ...wallet.ready!.nfts().nfts.map(({ contract }) => contract),
+    ...wallet.ready!.history().transfers.flatMap(({ from, to }) => [from, to]),
   ];
   for (const address of all) expect(readAddress(address)).toEqual({ ok: true, address: getAddress(address) });
 });
@@ -48,6 +52,35 @@ it("has a look-alike that matches at both ends and nowhere near the middle", () 
   const differs = differences(exampleCases[0].to, exampleCases[1].to);
   expect(differs.slice(0, 4).concat(differs.slice(-4))).not.toContain(true);
   expect(differs.filter(Boolean).length).toBeGreaterThan(25);
+});
+
+it("has a past that explains every NFT on the wall", () => {
+  const { nfts } = wallet.ready!.nfts();
+  expect(nfts).toHaveLength(9);
+  for (const nft of nfts) {
+    const { transfers } = wallet.ready!.nftHistory(nft);
+    const left = transfers.reduce((sum, transfer) => sum + (directionOf(transfer, wallet.address) === "sent" ? -transfer.amount : transfer.amount), 0n);
+    expect(String(left), nft.name).toBe(nft.balance);
+  }
+});
+
+it("takes an NFT off the wall once it is delivered", async () => {
+  const example = createExampleWallet(0);
+  const find = (name: string) => example.ready!.nfts().nfts.find((nft) => nft.name === name);
+  const give = async (name: string, amount: bigint) => {
+    const nft = find(name)!;
+    const draft: TransferDraft = { from: example.address, to: exampleCases[0].to, token: contractAsToken(nft), amount, nft: movedNft(nft) };
+    const facts = await example.readFacts(draft);
+    const signing = example.sign(draft);
+    example.answer("approve");
+    const sent = sentTransfer(draft, await signing, 0);
+    await example.waitForLanding(nft.chainId, requestOf(sent), { signal: new AbortController().signal, onNonce: () => {} });
+    return { facts, key: nftKey(nft) };
+  };
+  expect((await give("Round Lantern", 1n)).facts).toMatchObject({ sender: { before: 1n, after: 0n }, recipient: { before: 0n, after: 1n } });
+  expect(find("Round Lantern")).toBeUndefined();
+  await give("Cà phê sữa đá", 2n);
+  expect(find("Cà phê sữa đá")!.balance).toBe("1");
 });
 
 describe("sending", () => {

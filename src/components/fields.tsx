@@ -2,20 +2,23 @@ import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { formatUnits } from "viem";
 import { useHouse } from "@/state/use-house";
 import type { Fields } from "@/state/use-transfer-form";
-import { findPeople, MAX_NAME, readName, recentPeople } from "@/wallet/people";
+import { findPeople, MAX_NAME, peopleByUse, plain, readName } from "@/wallet/people";
 import { type Token, tokenKey } from "@/wallet/token";
+import { Dropdown } from "./dropdown";
 import styles from "./fields.module.css";
+import { BookIcon } from "./icons";
 import { PersonLine } from "./person-line";
-import { Tile } from "./tile";
 
 type Change = (next: Partial<Fields>) => void;
 
+/** How much of a token, or how many of an NFT. */
 export function AmountField({ token, attempted, onChange }: { token: Token; attempted: boolean; onChange: Change }) {
   const { open, form } = useHouse();
-  const { fields, amountProblem: problem } = form;
+  const { fields, nft, amountProblem: problem } = form;
+  const name = nft ? "count" : "amount";
   const [left, setLeft] = useState(false);
   const [filling, setFilling] = useState(false);
-  const visible = problem !== null && (attempted || (left && fields.amount !== ""));
+  const visible = problem !== null && (attempted || (left && fields[name] !== ""));
 
   const shownToken = useRef(token);
   useEffect(() => {
@@ -27,7 +30,7 @@ export function AmountField({ token, attempted, onChange }: { token: Token; atte
     try {
       const amount = formatUnits(await open.wallet.readSpendable(token), token.decimals);
       // The person can pick another token before the answer is there.
-      if (tokenKey(shownToken.current) === tokenKey(token)) onChange({ amount });
+      if (tokenKey(shownToken.current) === tokenKey(token)) onChange({ [name]: amount });
     } catch {
       // The balance is on screen, so the person can still type it.
     } finally {
@@ -37,23 +40,23 @@ export function AmountField({ token, attempted, onChange }: { token: Token; atte
 
   return (
     <div className={styles.field}>
-      <label htmlFor="amount">Amount</label>
+      <label htmlFor="amount">{nft ? "How many" : "Amount"}</label>
       <div className={styles.box} data-wrong={visible || undefined}>
         <input
           id="amount"
           name="amount"
           className={styles.amount}
-          inputMode="decimal"
+          inputMode={nft ? "numeric" : "decimal"}
           autoComplete="off"
           placeholder="0"
-          value={fields.amount}
+          value={fields[name]}
           aria-invalid={visible}
           aria-describedby={visible ? "amount-help" : undefined}
-          onChange={(event) => onChange({ amount: event.target.value })}
+          onChange={(event) => onChange({ [name]: event.target.value })}
           onBlur={() => setLeft(true)}
         />
         <button type="button" className={styles.all} onClick={fillAll} disabled={filling}>
-          Use all
+          {nft ? "All of them" : "Use all"}
         </button>
       </div>
       {visible && (
@@ -65,16 +68,14 @@ export function AmountField({ token, attempted, onChange }: { token: Token; atte
   );
 }
 
-const RECENT = 4;
 const MAX_FOUND = 6;
 
 /**
- * Takes an address, or the name of somebody who is saved. Only the last few
- * people are always in view. With hundreds of them, typing two letters is faster
- * than looking, and the whole list is in the room called People.
+ * Takes an address, or the name of somebody who is saved. The address book has
+ * all of them, but with hundreds it is faster to type two letters.
  */
 export function RecipientField({ attempted, onChange }: { attempted: boolean; onChange: Change }) {
-  const { saved, sentHere, form, goTo } = useHouse();
+  const { saved, sentHere, form } = useHouse();
   const { fields, recipient, recipientName, toProblem } = form;
   const [left, setLeft] = useState(false);
   const [open, setOpen] = useState(false);
@@ -84,11 +85,10 @@ export function RecipientField({ attempted, onChange }: { attempted: boolean; on
   const found = open && isName ? findPeople(saved, fields.to).slice(0, MAX_FOUND) : [];
   const isOpen = found.length > 0;
   const visible = toProblem !== null && !isOpen && (attempted || ((left || fields.to.trim().length >= 42) && fields.to !== ""));
-  const recent = recentPeople(saved, sentHere, RECENT);
 
-  const choose = (index: number) => {
+  const choose = (to: string) => {
     setOpen(false);
-    onChange({ to: found[index].address, saveAs: "" });
+    onChange({ to, saveAs: "" });
     document.getElementById("amount")?.focus();
   };
 
@@ -97,7 +97,7 @@ export function RecipientField({ attempted, onChange }: { attempted: boolean; on
     else if (isOpen && event.key === "ArrowUp") setActive((active + found.length - 1) % found.length);
     else if (isOpen && event.key === "Escape") setOpen(false);
     else if (event.key === "Enter") {
-      if (isOpen) choose(Math.min(active, found.length - 1));
+      if (isOpen) choose(found[Math.min(active, found.length - 1)].address);
       else event.currentTarget.form?.requestSubmit();
     } else return;
     event.preventDefault();
@@ -107,40 +107,54 @@ export function RecipientField({ attempted, onChange }: { attempted: boolean; on
     <div className={styles.field}>
       <label htmlFor="to">To</label>
       <div className={styles.search}>
-        {/* Two lines on a phone, so the whole address is always visible. */}
-        <textarea
-          id="to"
-          name="to"
-          className={`${styles.box} ${styles.to}`}
-          data-address={!isName || undefined}
-          rows={1}
-          placeholder={saved.length > 0 ? "0x… or a name" : "0x…"}
-          autoComplete="off"
-          autoCapitalize="off"
-          autoCorrect="off"
-          spellCheck={false}
-          translate="no"
-          value={fields.to}
-          data-wrong={visible || undefined}
-          aria-invalid={visible}
-          aria-autocomplete="list"
-          aria-haspopup="listbox"
-          aria-controls="to-list"
-          aria-activedescendant={isOpen ? `to-${active}` : undefined}
-          aria-describedby={visible ? "to-help" : undefined}
-          onChange={({ target }) => {
-            // An address can come with spaces and line breaks in it. A name keeps its spaces.
-            const text = target.value.replace(/\n/g, "");
-            onChange({ to: /^\s*0/.test(text) ? text.replace(/\s+/g, "") : text });
-            setOpen(true);
-            setActive(0);
-          }}
-          onKeyDown={onKeyDown}
-          onBlur={() => {
-            setLeft(true);
-            setOpen(false);
-          }}
-        />
+        <div className={styles.box} data-wrong={visible || undefined}>
+          {/* Two lines on a phone, so the whole address is always visible. */}
+          <textarea
+            id="to"
+            name="to"
+            className={styles.to}
+            data-address={!isName || undefined}
+            rows={1}
+            placeholder={saved.length > 0 ? "0x… or a name" : "0x…"}
+            autoComplete="off"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+            translate="no"
+            value={fields.to}
+            aria-invalid={visible}
+            aria-autocomplete="list"
+            aria-haspopup="listbox"
+            aria-controls="to-list"
+            aria-activedescendant={isOpen ? `to-${active}` : undefined}
+            aria-describedby={visible ? "to-help" : undefined}
+            onChange={({ target }) => {
+              // An address can come with spaces and line breaks in it. A name keeps its spaces.
+              const text = target.value.replace(/\n/g, "");
+              onChange({ to: /^\s*0/.test(text) ? text.replace(/\s+/g, "") : text });
+              setOpen(true);
+              setActive(0);
+            }}
+            onKeyDown={onKeyDown}
+            onBlur={() => {
+              setLeft(true);
+              setOpen(false);
+            }}
+          />
+          {saved.length > 0 && (
+            <Dropdown
+              label="Address book"
+              icon={<BookIcon />}
+              value={recipient}
+              onChange={choose}
+              choices={peopleByUse(saved, sentHere).map((person) => ({
+                value: person.address,
+                text: plain(person.name),
+                content: <PersonLine {...person} />,
+              }))}
+            />
+          )}
+        </div>
         {isOpen && (
           <ul id="to-list" role="listbox" aria-label="Saved people" className={styles.found} onMouseDown={(event) => event.preventDefault()}>
             {found.map((person, index) => (
@@ -150,7 +164,7 @@ export function RecipientField({ attempted, onChange }: { attempted: boolean; on
                 role="option"
                 aria-selected={index === active}
                 onPointerMove={() => setActive(index)}
-                onClick={() => choose(index)}
+                onClick={() => choose(person.address)}
               >
                 <PersonLine {...person} />
               </li>
@@ -162,26 +176,6 @@ export function RecipientField({ attempted, onChange }: { attempted: boolean; on
         <p id="to-help" className={styles.help} role="alert">
           {toProblem}
         </p>
-      )}
-
-      {recent.length > 0 && (
-        <div className={styles.recent}>
-          <ul aria-label="Recent people">
-            {recent.map(({ name, address }) => (
-              <li key={address}>
-                <button type="button" aria-pressed={address === recipient} onClick={() => onChange({ to: address, saveAs: "" })}>
-                  <Tile address={address} size="small" />
-                  <span translate="no">{name}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          {saved.length > recent.length && (
-            <button type="button" className="button-text" onClick={() => goTo("people")}>
-              All {saved.length}
-            </button>
-          )}
-        </div>
       )}
 
       {recipient && !recipientName && (

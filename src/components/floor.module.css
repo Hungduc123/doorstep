@@ -4,6 +4,7 @@
  * the last one, as if the tiles had been cut to fit along a wall.
  */
 .floor {
+  flex: none;
   position: relative;
   height: calc((3 - 2 * var(--cut)) * var(--tile));
   overflow: hidden;
