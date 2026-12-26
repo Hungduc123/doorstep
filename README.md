@@ -1,6 +1,6 @@
 # Doorstep
 
-A small Ethereum wallet for the browser. It shows your tokens and your history, sends tokens, and tries out every transfer before you sign it.
+A small Ethereum wallet for the browser. It shows your tokens, your NFTs and your history, sends tokens and NFTs, and tries out every transfer before you sign it.
 
 ![Your tokens on the left, the person you send to on the right. Each side has its own floor tiles.](docs/doorstep.png)
 
@@ -42,13 +42,15 @@ The left side is yours. You pick something there, and the right side turns into 
 | Room | On the left | On the right |
 | --- | --- | --- |
 | Tokens | What you have on seven networks | Send this token |
+| NFTs | Your NFTs, as a wall of pictures | More about this one, how it came to you, and sending it |
 | People | Everybody whose address you saved | Send to this person |
 | History | What came in and went out | This transfer, and send to them again |
 
 A new room needs a name in [`room-ids.ts`](src/components/room-ids.ts), and a list and an action in [`rooms.tsx`](src/components/rooms.tsx). It then has its own address and its place in the navigation, on a phone as well.
 
 - Tokens worth less than $0.01 stay out of the list until you switch them on.
-- The form shows the last four people you sent to. With more than that, type a part of the name. It does not need the accents: `duc` finds _Đức_.
+- The book next to **To** has everybody you saved, with the ones you sent to last on top. You can also type a part of the name. It does not need the accents: `duc` finds _Đức_.
+- NFTs that Alchemy lists as spam are kept apart, on the wall and in the history. Doorstep does not show what they say, and does not offer to send them.
 - Transfers from an address that imitates somebody you know are kept apart, so that you do not copy it by mistake.
 
 ## What it checks
@@ -58,12 +60,15 @@ A new room needs a name in [`room-ids.ts`](src/components/room-ids.ts), and a li
 | The transfer would fail | Does not send it, and gives the reason of the token contract |
 | There is no ETH for the fee | Does not send it, and says how much is missing |
 | Nobody owns the address, or it is the token's own contract | Does not send it |
+| The address is a contract that does not take NFTs | Does not send the NFT |
 | The address only looks like one you know | Shows the difference and offers the right address |
 | The token keeps a part of every transfer | Shows how much arrives, and asks if that is fine |
 | The address is a contract that you have not saved | Asks if it accepts this token |
 | The address was never used, it is your own, or you have no ETH left after this | Tells you |
 
 The balances before and after come from the network. [`readFacts`](src/wallet/facts.ts) runs the transfer with `eth_simulateV1`, which nobody has to sign, and reads both balances in the same call. If a network does not have that method, Doorstep makes a normal call instead and says that the balances are an estimate.
+
+NFTs go through the same check. For one of a kind (ERC-721) it asks the contract who owns it before and after, and for the others (ERC-1155) how many each of you has. They are sent with `safeTransferFrom`, which asks a contract first if it takes NFTs.
 
 The wallet gets [the same request](src/wallet/transfer.ts) that was checked. Right before that, Doorstep checks once more. If something got worse, your wallet does not open and you see the new result.
 
@@ -76,6 +81,10 @@ The wallet gets [the same request](src/wallet/transfer.ts) that was checked. Rig
 **The page runs no strange scripts.** A strict [security policy](src/proxy.ts) blocks scripts that do not belong to it, and requests to sites that neither the app nor AppKit needs.
 
 **Names of tokens are not trusted.** Anyone can make a token with any name. Doorstep removes invisible characters, and puts tokens without a price in a separate list. Logos come from Alchemy or from [Trust Wallet's public list](https://github.com/trustwallet/assets), always by contract address. A fake USDC gets the letter U.
+
+**Pictures of NFTs come from Alchemy's copies.** The original can be on any site, and that site would learn who looks at it. So the app only takes [the copies that Alchemy keeps](src/wallet/picture.ts), and your browser gets them from this site. An NFT without one shows its name.
+
+**NFTs are read network by network.** Alchemy has one request for all networks, but it goes through them one after the other, so the first page can be full of NFTs from a single one. Reading them costs 480 units per network, and a free plan gets 500 a second. [The server](src/server/nfts.ts) waits for its turn, so the wall can take a few seconds when you switch rooms quickly.
 
 **A tile is not proof.** There are about four million of them. That makes a good fake much harder to find, not impossible. For this reason the app always compares the full address too.
 
@@ -105,7 +114,8 @@ Set these on the server, next to `ALCHEMY_API_KEY`:
 
 ## Not included
 
-- Names such as `mai.eth`, swaps and NFTs
+- Names such as `mai.eth`, and swaps
+- Sending several NFTs at once, and the few old collections that have no `safeTransferFrom`, such as CryptoKitties
 - A rate limit for the API routes, which a public site should have
 
 ## Built with

@@ -33,6 +33,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
   await fake.stop();
 });
 
@@ -96,6 +97,16 @@ describe("GET /api/nfts", () => {
     const base = on("base-mainnet", { ownedNfts: [entry()] });
     answer = (ask) => (ask.network === "opt-mainnet" ? { status: 403, body: {} } : base(ask));
     expect((await get()).body).toMatchObject({ unavailable: [10], nfts: [{ tokenId: "3" }] });
+  });
+
+  it("waits for its turn when Alchemy is busy", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    let refusals = 2;
+    answer = (ask) => (ask.network === "base-mainnet" && refusals-- > 0 ? { status: 429, body: {} } : on("base-mainnet", { ownedNfts: [entry()] })(ask));
+    const started = Date.now();
+    expect((await get()).body).toMatchObject({ unavailable: [], nfts: [{ tokenId: "3" }] });
+    expect(fake.asked).toHaveLength(9);
+    expect(Date.now() - started).toBeGreaterThan(2_000);
   });
 
   it("says why nothing came, without the key", async () => {

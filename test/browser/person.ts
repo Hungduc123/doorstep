@@ -2,10 +2,10 @@ import type { Page } from "@playwright/test";
 import { type Address, encodeFunctionData, erc20Abi, keccak256, parseEther, parseUnits, stringToHex } from "viem";
 import { type PrivateKeyAccount, privateKeyToAccount } from "viem/accounts";
 import { people } from "../support/chain";
-import { testUSD } from "../support/contracts";
+import { testLanterns, testUSD } from "../support/contracts";
 import { expect } from "./fixtures";
 import { chain } from "./test-wallet";
-import { USDC } from "./world";
+import { LANTERNS, USDC } from "./world";
 
 export const usd = (amount: string) => parseUnits(amount, 6);
 export const usdcOf = (owner: Address) =>
@@ -17,6 +17,18 @@ export async function onToken(functionName: "mint" | "burn" | "setPaused", args:
   const hash = await chain.sendTransaction({ account: people.owner, to: USDC, data });
   await chain.waitForTransactionReceipt({ hash });
 }
+
+let nextLantern = 1n;
+/** Gives somebody an NFT that nobody else has. */
+export async function giveLantern(to: Address): Promise<bigint> {
+  const id = nextLantern++;
+  const data = encodeFunctionData({ abi: testLanterns.abi, functionName: "mint", args: [to, id] });
+  const hash = await chain.sendTransaction({ account: people.owner, to: LANTERNS, data });
+  await chain.waitForTransactionReceipt({ hash });
+  return id;
+}
+export const ownerOf = (id: bigint) =>
+  chain.readContract({ address: LANTERNS, abi: testLanterns.abi, functionName: "ownerOf", args: [id] });
 
 let next = 1;
 export const stranger = (): PrivateKeyAccount => privateKeyToAccount(keccak256(stringToHex(`person ${process.pid} ${next++}`)));

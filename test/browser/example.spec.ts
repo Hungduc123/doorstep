@@ -139,7 +139,9 @@ test("remembers a new address under a name", async ({ page }) => {
   await send(page).click();
   await page.getByRole("button", { name: "Approve", exact: true }).click();
   await page.getByRole("button", { name: "Send something else" }).click();
-  await expect(page.getByRole("list", { name: "Recent people" }).getByRole("button").first()).toHaveText("Rent");
+  await page.getByRole("combobox", { name: "Address book" }).click();
+  await expect(page.getByRole("option").first()).toHaveText(/^Rent 0x5560/);
+  await page.keyboard.press("Escape");
   await goTo(page, "People");
   await expect(page.getByRole("region", { name: "People" }).getByRole("button", { name: /0x/ })).toHaveCount(4);
 });
@@ -204,6 +206,124 @@ test("hides tokens under a cent, and remembers to show them", async ({ page }) =
   await expect(small).toBeHidden();
 });
 
+const wall = (page: Page) => page.getByRole("region", { name: "NFTs" });
+
+test("hangs every NFT on the wall, and shows the picked one next to it", async ({ page }) => {
+  await goTo(page, "NFTs");
+  await expect(wall(page).getByText("8 NFTs")).toBeVisible();
+  await expect(wall(page).locator("li button:visible")).toHaveCount(8);
+  for (const image of await wall(page).locator("li button img:visible").all()) {
+    expect(await image.evaluate((element: HTMLImageElement) => element.decode().then(() => element.naturalWidth))).toBeGreaterThan(0);
+  }
+
+  const star = wall(page).getByRole("button", { name: "Mid-Autumn Star from Lanterns of Hội An on Base" });
+  await star.click();
+  await expect(star).toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("heading", { name: "Mid-Autumn Star" })).toBeVisible();
+  await expect(sendPanel(page).getByText("Cellophane")).toBeVisible();
+  await expect(sendPanel(page).getByRole("listitem")).toHaveText(/^From\s+Dad\d+ \w+ \d{4}$/);
+
+  // The floor belongs to the collection, so another one from it stands on the same tiles.
+  const tiles = () => sendPanel(page).evaluate((side) => getComputedStyle(side).getPropertyValue("--tile-image"));
+  const lanterns = await tiles();
+  await wall(page).getByRole("button", { name: /^Tall Lantern/ }).click();
+  expect(await tiles()).toBe(lanterns);
+  await wall(page).getByRole("button", { name: /^Mực/ }).click();
+  expect(await tiles()).not.toBe(lanterns);
+
+  await page.getByRole("combobox", { name: "Collection" }).click();
+  await page.getByRole("option", { name: "Alley Cats" }).click();
+  await expect(wall(page).locator("li button:visible")).toHaveCount(3);
+});
+
+test("keeps NFTs that nobody asked for apart, and does not send them", async ({ page }) => {
+  await goTo(page, "NFTs");
+  const prize = wall(page).getByRole("button", { name: /^Claim at/ });
+  await expect(prize).toBeHidden();
+  await wall(page).getByText("1 that nobody asked for").click();
+  await prize.click();
+  await expect(sendPanel(page).getByText("Nobody asked for this one")).toBeVisible();
+  await expect(sendPanel(page).getByText("connect your wallet")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Send", exact: true })).toHaveCount(0);
+});
+
+test("sends an NFT, which then leaves the wall", async ({ page }) => {
+  await goTo(page, "NFTs");
+  await wall(page).getByRole("button", { name: /^Diamond Lantern/ }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.getByRole("group", { name: "NFT to send" })).toContainText("Diamond Lantern");
+  await expect(page.getByRole("row", { name: "You 1 0" })).toBeVisible();
+  await expect(page.getByRole("row", { name: "Mai 0 1" })).toBeVisible();
+
+  // Cancelling shows it again, and what was in the form for a token is still there.
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("heading", { name: "Diamond Lantern" })).toBeVisible();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+
+  await page.getByRole("combobox", { name: "Address book" }).click();
+  await page.getByRole("option", { name: /^Dad/ }).click();
+  await page.getByRole("button", { name: "Send Diamond Lantern to Dad" }).click();
+  await expect(page.getByRole("heading", { name: "Sending" })).toBeFocused();
+  await page.getByRole("button", { name: "Approve", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Delivered" })).toBeVisible();
+  await expect(wall(page).getByText("7 NFTs")).toBeVisible();
+  await expect(wall(page).getByRole("button", { name: /^Diamond Lantern/ })).toHaveCount(0);
+
+  await goTo(page, "History");
+  await page.getByRole("button", { name: /^To Dad Diamond Lantern on Base −1/ }).click();
+  await expect(sendPanel(page).getByText("Lanterns of Hội An")).toBeVisible();
+  await goTo(page, "Tokens");
+  await expect(send(page)).toHaveText("Send 250 USDC to Dad");
+});
+
+test("asks how many when there is more than one of an NFT", async ({ page }) => {
+  await goTo(page, "NFTs");
+  await wall(page).getByRole("button", { name: /^Cà phê sữa đá/ }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  const count = page.getByLabel("How many");
+  await expect(count).toBeFocused();
+  await count.fill("1.5");
+  await page.getByLabel("To", { exact: true }).focus();
+  await expect(page.getByText("Enter a whole number, like 1.")).toBeVisible();
+  await count.fill("4");
+  await expect(page.getByText("You have 3 of these.")).toBeVisible();
+  await page.getByRole("button", { name: "All of them" }).click();
+  await expect(count).toHaveValue("3");
+  await count.fill("2");
+  await page.getByRole("button", { name: "Send 2 × Cà phê sữa đá to Mai" }).click();
+  await page.getByRole("button", { name: "Approve", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Delivered" })).toBeVisible();
+  await page.getByRole("button", { name: "Send something else" }).click();
+  // The one that is left is still on the wall, and now knows where the others went.
+  await expect(page.getByRole("heading", { name: "Cà phê sữa đá" })).toBeVisible();
+  await expect(sendPanel(page).getByRole("listitem")).toHaveCount(2);
+});
+
+test("goes on with the NFT when the person is picked in another room", async ({ page }) => {
+  await goTo(page, "NFTs");
+  await wall(page).getByRole("button", { name: /^Cam/ }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await goTo(page, "People");
+  await page.getByRole("button", { name: /^Dad 0x/ }).click();
+  await expect(page.getByRole("button", { name: "Send Cam to Dad" })).toBeVisible();
+  await expect(page.getByLabel("To", { exact: true })).toBeFocused();
+});
+
+test("shows only NFTs in the history, with the arrow keys", async ({ page }) => {
+  await page.goto("/example/history");
+  const list = page.getByRole("region", { name: "History" });
+  await expect(list.getByRole("button", { name: /^To Mai USDC/ })).toBeVisible();
+  await list.getByRole("radio", { name: "All" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await expect(list.getByRole("radio", { name: "NFTs" })).toBeChecked();
+  await expect(list.getByRole("button", { name: /^To Mai USDC/ })).toHaveCount(0);
+  await expect(list.locator("li button:visible")).toHaveCount(10);
+  await list.getByRole("button", { name: /^To Dad Garlic Lantern on Base −1/ }).click();
+  await expect(sendPanel(page).locator("img").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Send to Dad" })).toBeVisible();
+});
+
 test("keeps a transfer from an imitator apart", async ({ page }) => {
   await goTo(page, "History");
   const list = page.getByRole("region", { name: "History" });
@@ -240,8 +360,14 @@ test("copes with hundreds of saved people", async ({ page }) => {
     await people.getByLabel("Address").fill(`0x${digit.repeat(40)}`);
     await people.getByRole("button", { name: "Save" }).click();
   }
-  await expect(page.getByRole("list", { name: "Recent people" }).getByRole("button")).toHaveCount(4);
-  await expect(page.getByRole("button", { name: "All 6" })).toBeVisible();
+  const book = page.getByRole("combobox", { name: "Address book" });
+  await book.click();
+  await expect(page.getByRole("option")).toHaveCount(6);
+  // Typing jumps to a name here too, and does not need its accents.
+  await page.keyboard.type("me");
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("To", { exact: true })).toHaveValue(`0x${"1".repeat(40)}`);
+  await expect(page.getByLabel("Amount")).toBeFocused();
 
   // Without the accents, and from the form itself.
   const to = page.getByLabel("To", { exact: true });
@@ -315,13 +441,25 @@ test("works on a phone, one side at a time", async ({ page }) => {
     const [content, screen] = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
     expect(content, what).toBeLessThanOrEqual(screen);
   };
-  for (const room of ["People", "History", "Tokens"]) {
-    await goTo(page, room);
-    await fits(room);
-    await page.locator("main li button").first().click();
-    await expect(sendPanel(page)).toBeVisible();
-    await fits(`${room}, right side`);
+  for (const width of [360, 320]) {
+    await page.setViewportSize({ width, height: 740 });
+    for (const room of ["NFTs", "People", "History", "Tokens"]) {
+      await goTo(page, room);
+      await fits(room);
+      await page.locator("main li button").first().click();
+      await expect(sendPanel(page)).toBeVisible();
+      await fits(`${room}, right side`);
+    }
   }
+  await goTo(page, "NFTs");
+  await wall(page).getByRole("button", { name: /^Cam/ }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await fits("sending an NFT");
+  await page.getByRole("combobox", { name: "Address book" }).click();
+  await fits("the address book");
+  await page.keyboard.press("Escape");
+  await goTo(page, "Tokens");
+  await row(page, "USD Coin on Base").first().click();
 
   // Both addresses have to fit next to each other, or nobody can compare them.
   await tryCase(page, "An address that only looks like Mai’s");
@@ -349,6 +487,17 @@ test("has no accessibility problems that a machine can find", async ({ page }) =
   await send(page).click();
   expect(await scan(), "signing").toEqual([]);
   await page.getByRole("button", { name: "Decline" }).click();
+
+  await goTo(page, "NFTs");
+  expect(await scan(), "NFTs").toEqual([]);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  expect(await scan(), "sending an NFT").toEqual([]);
+  await page.getByRole("combobox", { name: "Address book" }).click();
+  expect(await scan(), "address book").toEqual([]);
+  await page.keyboard.press("Escape");
+  await wall(page).getByText("1 that nobody asked for").click();
+  await wall(page).getByRole("button", { name: /^Claim at/ }).click();
+  expect(await scan(), "spam").toEqual([]);
 
   await goTo(page, "People");
   await page.getByRole("button", { name: "Add", exact: true }).click();

@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import type { House } from "@/state/use-house";
-import { findKnown } from "@/wallet/address";
+import { findKnown, isNobody } from "@/wallet/address";
 import { otherSide } from "@/wallet/history";
 import type { Address } from "viem";
 import { HistoryPanel } from "./history-panel";
@@ -29,7 +29,7 @@ type Room = {
 };
 
 const nameFor = (house: House, address: Address | null, unknown: string): Owner | null =>
-  address && { address, name: findKnown(address, house.known)?.name ?? unknown };
+  address && { address, name: findKnown(address, house.known)?.name ?? (isNobody(address) ? "Nobody" : unknown) };
 
 const sending = {
   Action: SendPanel,

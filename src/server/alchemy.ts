@@ -84,7 +84,27 @@ export async function askNfts(
   { query, body }: { query?: Record<string, string>; body?: unknown },
 ): Promise<unknown> {
   const url = `${nftUrl(network)}/${method}${query ? `?${new URLSearchParams(query)}` : ""}`;
-  return body ? post(url, body) : read(url, { headers: { accept: "application/json" } });
+  return whenNotBusy(() => (body ? post(url, body) : read(url, { headers: { accept: "application/json" } })));
+}
+
+const PAUSES = [1_000, 2_000, 4_000];
+
+/**
+ * A free plan answers 500 units a second, and the NFTs of one address on every
+ * network cost 3,360. So this waits for its turn instead of giving up. Calls from
+ * the browser do not need it, because viem tries those again by itself.
+ */
+export async function whenNotBusy<T>(ask: () => Promise<T>): Promise<T> {
+  for (const pause of PAUSES) {
+    try {
+      return await ask();
+    } catch (error) {
+      if (!(error instanceof AlchemyError) || error.problem !== "busy") throw error;
+    }
+    // Not all at the same moment again.
+    await new Promise((resolve) => setTimeout(resolve, pause * (0.75 + Math.random() / 2)));
+  }
+  return ask();
 }
 
 const isTrialRun = (call: RpcCall) => call.method === "eth_simulateV1";

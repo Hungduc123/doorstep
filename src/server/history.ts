@@ -5,7 +5,7 @@ import { readLogo } from "@/wallet/logo";
 import { coinOf, type NetworkId, networks } from "@/wallet/networks";
 import { type Nft, type NftRef, shortId } from "@/wallet/nft";
 import { cleanLabel } from "@/wallet/token";
-import { AlchemyError, askNetwork } from "./alchemy";
+import { AlchemyError, askNetwork, whenNotBusy } from "./alchemy";
 import { type Cursor, writeCursor } from "./cursor";
 import { describeNfts, readNumber } from "./nfts";
 
@@ -120,7 +120,7 @@ async function readNetwork(id: NetworkId, address: Address, cursor: Cursor<List>
 
 async function ask<T>(id: NetworkId, method: string, params: unknown[]): Promise<Answer<T>[]> {
   const calls = params.map((param, index) => ({ jsonrpc: "2.0" as const, id: index, method, params: [param] }));
-  const answers = (await askNetwork(id, calls)) as Answer<T>[];
+  const answers = (await whenNotBusy(() => askNetwork(id, calls))) as Answer<T>[];
   if (!Array.isArray(answers)) throw new AlchemyError("unreachable");
   return calls.map((call) => answers.find((answer) => answer.id === call.id) ?? { id: call.id });
 }

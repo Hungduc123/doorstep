@@ -1,9 +1,10 @@
 import type { Page } from "@playwright/test";
-import { type Address, parseEther, parseGwei } from "viem";
+import { type Address, encodeFunctionData, erc721Abi, parseEther, parseGwei } from "viem";
 import { mainnet } from "viem/chains";
 import { expect, test } from "./fixtures";
-import { appKit, newPerson, onToken, signIn, stranger, usd, usdcOf } from "./person";
+import { appKit, giveLantern, newPerson, onToken, ownerOf, signIn, stranger, usd, usdcOf } from "./person";
 import { chain, TestWallet } from "./test-wallet";
+import { LANTERNS } from "./world";
 
 async function fill(page: Page, { amount, to, token = "USDC" }: { amount: string; to: Address; token?: "USDC" | "ETH" }) {
   await row(page, `${token === "ETH" ? "Ether" : token} on Base Sepolia`).click();
@@ -54,6 +55,97 @@ test("sends a token for real", async ({ page }) => {
   await history.getByRole("button", { name: /^From 0x0000…0000 USDC on Base Sepolia \+1,000/ }).click();
   await expect(page.getByRole("heading", { name: "Received" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Send to/ })).toHaveCount(0);
+});
+
+test.describe("NFTs", () => {
+  const wall = (page: Page) => page.getByRole("region", { name: "NFTs" });
+  /** Alchemy's pictures are on the internet, and the tests are not. */
+  const standInForPictures = (page: Page) =>
+    page.route(/\/_next\/image\?url=https/, (route) =>
+      route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>' }),
+    );
+
+  test("sends one for real", async ({ page }) => {
+    await standInForPictures(page);
+    const [me, friend] = [await newPerson(), await newPerson()];
+    const id = await giveLantern(me.address);
+    const wallet = await TestWallet.install(page, me);
+    await signIn(page);
+    await page.getByRole("link", { name: "NFTs" }).first().click();
+    await wall(page).getByRole("button", { name: `Lantern ${id} from Lanterns on Base Sepolia` }).click();
+    await expect(heading(page, `Lantern ${id}`)).toBeVisible();
+    await expect(page.locator("#theirs").getByText("Minted")).toBeVisible();
+
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page.getByLabel("To", { exact: true })).toBeFocused();
+    await expect(page.getByLabel("How many")).toHaveCount(0);
+    await page.getByLabel("To", { exact: true }).fill(friend.address);
+    await page.getByLabel("Save it as").fill("Friend");
+    await expect(page.getByRole("row", { name: "You 1 0" })).toBeVisible();
+    await expect(page.getByRole("row", { name: /^Network fee/ })).toBeVisible();
+    await page.getByRole("button", { name: `Send Lantern ${id}` }).click();
+    await expect(heading(page, "Delivered")).toBeVisible({ timeout: 15_000 });
+
+    expect(await ownerOf(id)).toBe(friend.address);
+    expect(wallet.sent()).toHaveLength(1);
+    // It leaves the wall by itself.
+    await expect(wall(page).getByRole("button", { name: `Lantern ${id}` })).toHaveCount(0, { timeout: 15_000 });
+    await page.getByRole("link", { name: "History" }).first().click();
+    await expect(page.getByRole("button", { name: `To Friend Lantern ${id} on Base Sepolia −1` })).toBeVisible();
+  });
+
+  test("does not open the wallet for one that has left in the meantime", async ({ page }) => {
+    await standInForPictures(page);
+    const [me, friend] = [await newPerson(), await newPerson()];
+    const id = await giveLantern(me.address);
+    const wallet = await TestWallet.install(page, me);
+    await signIn(page);
+    await page.getByRole("link", { name: "NFTs" }).first().click();
+    await wall(page).getByRole("button", { name: `Lantern ${id}` }).click();
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await page.getByLabel("To", { exact: true }).fill(friend.address);
+    await expect(page.getByRole("row", { name: /^Network fee/ })).toBeVisible();
+
+    const data = encodeFunctionData({ abi: erc721Abi, functionName: "safeTransferFrom", args: [me.address, stranger().address, id] });
+    await chain.waitForTransactionReceipt({ hash: await chain.sendTransaction({ account: me.address, to: LANTERNS, data }) });
+    await page.getByRole("button", { name: `Send Lantern ${id}` }).click();
+    await expect(page.getByText("You do not have this NFT any more.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "This cannot be sent" })).toBeVisible();
+    expect(wallet.sent()).toEqual([]);
+  });
+
+  test("come page by page, with pictures that only this site asks for", async ({ page }) => {
+    await standInForPictures(page);
+    await TestWallet.install(page, await newPerson());
+    await signIn(page);
+    await page.getByRole("link", { name: "NFTs" }).first().click();
+    const lantern = wall(page).getByRole("button", { name: "Round Lantern from Lanterns on Ethereum" });
+    await expect(lantern.locator("img").first()).toHaveAttribute("src", /^(http:\/\/localhost:\d+)?\/_next\/image\?url=https%3A%2F%2Fnft2-cdn\.alchemy\.com/);
+    await expect(wall(page).getByText("1+ NFTs")).toBeVisible();
+    await page.getByRole("button", { name: "Show more NFTs" }).click();
+    await expect(wall(page).getByText("1 NFT", { exact: true })).toBeVisible();
+    await expect(wall(page).getByText("1 that nobody asked for")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Show on Etherscan" })).toHaveAttribute("href", /etherscan\.io\/nft\/0x793D72c6A720F2539e26460642dD7AC93dF2670C\/3$/);
+
+    // Real ones stay where they are, unless the site allows it.
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page.getByText("Sending on Ethereum is switched off here")).toBeVisible();
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(heading(page, "Round Lantern")).toBeVisible();
+  });
+
+  test.describe("without its picture", () => {
+    test.use({ allowErrors: /status of 404/ });
+
+    test("shows its name instead", async ({ page }) => {
+      await page.route(/\/_next\/image\?url=https/, (route) => route.fulfill({ status: 404 }));
+      await TestWallet.install(page, await newPerson());
+      await signIn(page);
+      await page.getByRole("link", { name: "NFTs" }).first().click();
+      const lantern = wall(page).getByRole("button", { name: "Round Lantern" });
+      await expect(lantern.locator("[data-size=small]")).toHaveText("Round Lantern");
+    });
+  });
 });
 
 test("sends all ETH and still pays the fee", async ({ page }) => {

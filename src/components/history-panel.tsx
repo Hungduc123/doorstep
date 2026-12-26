@@ -73,12 +73,14 @@ export function HistoryPanel() {
 
       {error && <ReadProblem what="Your history" problem={problemOf(error) ?? "unreachable"} onRetry={() => refetch()} />}
       {missing.length > 0 && (
-        <Notice level="note" title={`${missing.join(", ")} did not answer`}>
-          <p>Transfers there are missing from this list.</p>
-          <button type="button" className="button-outline" onClick={() => refetch()}>
+        <>
+          <Notice level="note" title={`${missing.join(", ")} did not answer`}>
+            <p>Transfers there are missing from this list.</p>
+          </Notice>
+          <button type="button" className={`button-outline ${panel.again}`} onClick={() => refetch()}>
             Try again
           </button>
-        </Notice>
+        </>
       )}
       {!error && shown.length === 0 && (
         <p className={panel.empty}>
