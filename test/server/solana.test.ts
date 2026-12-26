@@ -152,6 +152,17 @@ describe("the routes, for somebody with a Solana account", () => {
     expect(pages).toEqual([undefined, "464946775:203"]);
   });
 
+  it("read the history also when a newer kind of transaction is in it", async () => {
+    // Solana refuses the page if one of them is newer than what the question allows.
+    const newest = 2;
+    answers.getTransactionsForAddress = (params) =>
+      (params[1] as { maxSupportedTransactionVersion: number }).maxSupportedTransactionVersion < newest
+        ? undefined
+        : { data: [transaction([pay(LAN, ME, 1_000_000)])], paginationToken: null };
+    const { body } = await ask(getHistory, `address=${ME}`);
+    expect(body).toMatchObject({ unavailable: [], transfers: [{ from: LAN, to: ME, amount: "1000000" }] });
+  });
+
   it("ask every network about the account that it knows", async () => {
     tokens = (network) => [{ network, tokenAddress: null, tokenBalance: "5", tokenMetadata: null, tokenPrices: [] }];
     const both = `address=${EVM}&address=${ME}`;

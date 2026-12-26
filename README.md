@@ -1,6 +1,6 @@
 # Doorstep
 
-A small Ethereum wallet for the browser. It shows your tokens, your NFTs and your history, sends tokens and NFTs, and tries out every transfer before you sign it.
+A small wallet for the browser, for Ethereum, the networks that work like it, and Solana. It shows your tokens, your NFTs and your history, sends tokens and NFTs, and tries out every transfer before you sign it.
 
 **[Open Doorstep](https://doorstep.ducpham6966.workers.dev)**, or go straight to [the example wallet](https://doorstep.ducpham6966.workers.dev/example), which needs no wallet of your own.
 
@@ -33,9 +33,27 @@ To use your own wallet:
 2. Put your [Alchemy](https://dashboard.alchemy.com) key in it.
 3. Start the app again, press **Connect wallet** and sign the message.
 
-If a network is missing, open your app in the Alchemy dashboard and check that the network is switched on there.
+If a network is missing, open your app in the Alchemy dashboard and check that the network is switched on there. Leave its list of allowed domains empty. The requests come from the server and not from a page, so Alchemy would refuse them.
 
-Sending works on Sepolia and Base Sepolia only, unless you set `NEXT_PUBLIC_ALLOW_MAINNET=true`. Test ETH is free at the [Alchemy faucets](https://www.alchemy.com/faucets).
+Sending works on test networks only, unless you set `NEXT_PUBLIC_ALLOW_MAINNET=true`. They are hidden at the start, and the settings show them. Test ETH is free at the [Alchemy faucets](https://www.alchemy.com/faucets), and test SOL at the [Solana faucet](https://faucet.solana.com).
+
+## Networks
+
+| Main network | Its test network |
+| --- | --- |
+| Ethereum | Sepolia |
+| Base | Base Sepolia |
+| Arbitrum One | Arbitrum Sepolia |
+| OP Mainnet | OP Sepolia |
+| Polygon | Polygon Amoy |
+| Robinhood Chain | Robinhood Chain Testnet |
+| Solana | Solana Devnet |
+
+- **Pick one** above the list, and all rooms are about that network only: tokens, NFTs, history and sending. **All networks** brings the rest back.
+- **Show or hide them** in the settings, one by one. The main networks are on at the start and the test networks are off. Doorstep does not even ask about a network that is off. Your browser remembers the choice.
+- **Solana needs an account of its own.** Sign in with either kind, and add the other one in the settings. Both are then on the same screen. Doorstep only offers people and addresses that fit the network you send on.
+
+A new network needs a line in [`networks.ts`](src/wallet/networks.ts), its name at Alchemy in [`alchemy.ts`](src/server/alchemy.ts), and an icon.
 
 ## How it is laid out
 
@@ -43,7 +61,7 @@ The left side is yours. You pick something there, and the right side turns into 
 
 | Room | On the left | On the right |
 | --- | --- | --- |
-| Tokens | What you have on seven networks | Send this token |
+| Tokens | What you have, on the networks you picked | Send this token |
 | NFTs | Your NFTs, as a wall of pictures | More about this one, how it came to you, and sending it |
 | People | Everybody whose address you saved | Send to this person |
 | History | What came in and went out | This transfer, and send to them again |
@@ -60,15 +78,19 @@ A new room needs a name in [`room-ids.ts`](src/components/room-ids.ts), and a li
 | Before you sign | What Doorstep does |
 | --- | --- |
 | The transfer would fail | Does not send it, and gives the reason of the token contract |
-| There is no ETH for the fee | Does not send it, and says how much is missing |
-| Nobody owns the address, or it is the token's own contract | Does not send it |
+| There is not enough ETH, POL or SOL for the fee | Does not send it, and says how much is missing |
+| Nobody owns the address, or it is the token's own contract, or a program on Solana | Does not send it |
+| It would leave less SOL in an account than Solana allows | Does not send it, and says why |
 | The address is a contract that does not take NFTs | Does not send the NFT |
 | The address only looks like one you know | Shows the difference and offers the right address |
 | The token keeps a part of every transfer | Shows how much arrives, and asks if that is fine |
 | The address is a contract that you have not saved | Asks if it accepts this token |
+| The other person has no place for this token on Solana yet | Opens one, and shows what that costs next to the fee |
 | The address was never used, it is your own, or you have no ETH left after this | Tells you |
 
 The balances before and after come from the network. [`readFacts`](src/wallet/facts.ts) runs the transfer with `eth_simulateV1`, which nobody has to sign, and reads both balances in the same call. If a network does not have that method, Doorstep makes a normal call instead and says that the balances are an estimate.
+
+On Solana, [the same check](src/wallet/solana/facts.ts) uses `simulateTransaction`. Your wallet only signs there. Doorstep then sends the transaction itself, to the network that it was checked on.
 
 NFTs go through the same check. For one of a kind (ERC-721) it asks the contract who owns it before and after, and for the others (ERC-1155) how many each of you has. They are sent with `safeTransferFrom`, which asks a contract first if it takes NFTs.
 
@@ -76,9 +98,9 @@ The wallet gets [the same request](src/wallet/transfer.ts) that was checked. Rig
 
 ## Decisions
 
-**Connecting is not signing in.** [AppKit](https://docs.reown.com/appkit/overview) connects the wallet, through wagmi. After that you sign a message ([EIP-4361](https://eips.ethereum.org/EIPS/eip-4361)). [The server checks it](src/server/sign-in.ts) and keeps the session in a sealed cookie called `doorstep`, which scripts on the page cannot read. The message has to name this site and carry a number that works once. Accounts that are contracts can sign in too.
+**Connecting is not signing in.** [AppKit](https://docs.reown.com/appkit/overview) connects the wallet, through wagmi. After that you sign a message ([EIP-4361](https://eips.ethereum.org/EIPS/eip-4361)). [The server checks it](src/server/sign-in.ts) and keeps the session in a sealed cookie called `doorstep`, which scripts on the page cannot read. The message has to name this site and carry a number that works once. Accounts that are contracts can sign in too. An account on Solana signs a message of the same form, and one session can hold one account of each kind.
 
-**The Alchemy key never leaves the server.** The browser asks [the API routes](src/app/api) of this site. They only answer whoever is signed in, only about their own address, and only pass on methods that read.
+**The Alchemy key never leaves the server.** The browser asks [the API routes](src/app/api) of this site. They only answer whoever is signed in, only about their own addresses, and only pass on [methods that read](src/server/rpc-policy.ts). The one exception is a signed transaction on Solana, and that has to be one that the same person pays for.
 
 **The page runs no strange scripts.** A strict [security policy](src/proxy.ts) blocks scripts that do not belong to it, and requests to sites that neither the app nor AppKit needs.
 
@@ -101,7 +123,7 @@ npm run check       # all of it, plus lint and types
 ```
 
 - The network tests run on [Anvil](https://getfoundry.sh/anvil/overview), a real EVM on your machine, with tokens that misbehave in the ways real tokens do.
-- The browser tests use a wallet that announces itself like any other, signs in, and really sends. They also cover speeding up, cancelling, switching networks and accounts, a locked wallet, and closing the page halfway.
+- The browser tests use a wallet that announces itself like any other, signs in, and really sends. One does the same for Solana, with a stand-in for its network. They also cover speeding up, cancelling, switching networks and accounts, a locked wallet, and closing the page halfway.
 - Reown's servers are replaced in the tests, so connecting a phone through WalletConnect is not covered.
 - Every browser test fails if the page logs an error, contacts a site it should not, or receives the Alchemy key.
 - Install the browser once with `npx playwright install chromium`.
@@ -111,18 +133,19 @@ npm run check       # all of it, plus lint and types
 Set these on the server, next to `ALCHEMY_API_KEY`:
 
 - `SESSION_SECRET`: at least 32 random characters. `openssl rand -base64 32` makes them.
-- `APP_URL`: the address of the site, such as `https://doorstep.example`. On Vercel it is known already.
+- `APP_URL`: the address of the site, such as `https://doorstep.example`. Signing in needs it, and so does the picture that others see when somebody shares a link. On Vercel it is known already.
 - `NEXT_PUBLIC_REOWN_PROJECT_ID`: your own project from the [Reown dashboard](https://dashboard.reown.com). The one that is built in only works on localhost. Email login, swaps and the like are switched on and off there too.
 
 ## Not included
 
+- NFTs on Solana. The tokens and the history there are included.
 - Names such as `mai.eth`, and swaps
 - Sending several NFTs at once, and the few old collections that have no `safeTransferFrom`, such as CryptoKitties
 - A rate limit for the API routes, which a public site should have
 
 ## Built with
 
-Next.js 16, React 19, Reown AppKit 2, wagmi 3, viem 2 and TanStack Query. The headings use Phudu by Dương Trần, which is inspired by the hand-lettered signs of old Vietnam. The other two typefaces are Familjen Grotesk and Atkinson Hyperlegible Mono.
+Next.js 16, React 19, Reown AppKit 2, wagmi 3, viem 2, Solana Kit 8 and TanStack Query. The headings use Phudu by Dương Trần, which is inspired by the hand-lettered signs of old Vietnam. The other two typefaces are Familjen Grotesk and Atkinson Hyperlegible Mono.
 
 Network icons are from [web3icons](https://github.com/0xa3k5/web3icons), token logos from [Trust Wallet's assets](https://github.com/trustwallet/assets), both MIT. The logos belong to their projects.
 

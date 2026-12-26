@@ -93,7 +93,6 @@ test("adds an account on Solana to the one that is there, and takes it away agai
 
   await page.getByRole("button", { name: "Settings" }).click();
   await page.getByRole("button", { name: "Remove the account on Solana" }).click();
-  await page.getByRole("button", { name: "Close" }).click();
   await expect(mine.getByRole("listitem")).toHaveCount(1);
   await expect(row(page, "Solana on Solana Devnet")).toHaveCount(0);
   await expect(row(page, "Ether on Base Sepolia")).toBeVisible();

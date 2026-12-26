@@ -90,6 +90,11 @@ const KINDS: { kind: Kind; name: string }[] = [
 function Accounts() {
   const { open, mine, setSettingsAreOpen } = useHouse();
   const { accounts } = open.wallet;
+  /** The page starts over with other accounts, so the settings make room for it. */
+  const change = (how: "add" | "remove", kind: Kind) => {
+    setSettingsAreOpen(false);
+    open.accounts?.[how](kind);
+  };
   return (
     <section aria-labelledby="accounts-title">
       <h3 id="accounts-title">Accounts</h3>
@@ -105,20 +110,13 @@ function Accounts() {
               </span>
               {address && <CopyButton text={address} label={`Copy your address on ${kind === "evm" ? "Ethereum" : "Solana"}`} />}
               {open.accounts && address && mine.length > 1 && (
-                <button type="button" className="button-text" onClick={() => open.accounts!.remove(kind)}>
+                <button type="button" className="button-text" onClick={() => change("remove", kind)}>
                   Remove
                   <span className="visually-hidden"> the account on {name}</span>
                 </button>
               )}
               {open.accounts && !address && (
-                <button
-                  type="button"
-                  className="button-outline"
-                  onClick={() => {
-                    setSettingsAreOpen(false);
-                    open.accounts!.add(kind);
-                  }}
-                >
+                <button type="button" className="button-outline" onClick={() => change("add", kind)}>
                   {CONNECT[kind]}
                 </button>
               )}

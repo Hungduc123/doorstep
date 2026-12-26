@@ -10,6 +10,11 @@ import { askSolana } from "./alchemy";
 
 /** Solana sends every transaction whole, so this is smaller than for the other networks. */
 const PAGE_SIZE = 20;
+/**
+ * A single transaction that is newer than this makes Solana refuse the whole page.
+ * It names the parts of a transfer the same way in all of them, so any version is fine.
+ */
+const ANY_VERSION = 255;
 /** Advertisers send less than a cent with a link in it to everybody. In lamports, a billion to one SOL. */
 const TOO_LITTLE_TO_MEAN_ANYTHING = 10_000n;
 
@@ -38,7 +43,7 @@ export async function readSolanaHistory(id: SolanaId, owner: SolanaAddress, afte
         limit: PAGE_SIZE,
         transactionDetails: "full",
         encoding: "jsonParsed",
-        maxSupportedTransactionVersion: 0,
+        maxSupportedTransactionVersion: ANY_VERSION,
         sortOrder: "desc",
         filters: { status: "succeeded", tokenAccounts: "balanceChanged" },
         ...(after ? { paginationToken: after } : {}),
