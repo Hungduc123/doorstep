@@ -1,6 +1,8 @@
 import "server-only";
 import type { NextRequest } from "next/server";
-import { type Address, isAddress, isAddressEqual } from "viem";
+import { type Accounts, type Address, toAddress } from "@/wallet/address";
+import { kindOf, type NetworkId, readNetworkId } from "@/wallet/networks";
+import { shownNetworks } from "@/wallet/shown";
 import { AlchemyError, type AlchemyProblem } from "./alchemy";
 import { readSession } from "./session";
 
@@ -33,18 +35,33 @@ export function alchemyProblemResponse(error: unknown): Response {
   return problemResponse(problem, STATUS[problem]);
 }
 
+type Asking = {
+  accounts: Accounts;
+  /** The networks that the page shows. Only those that one of the accounts works on. */
+  networks: NetworkId[];
+  refusal?: undefined;
+};
+
 /**
  * The routes that read a wallet only do so for its owner. The page says which
- * address it is showing, because somebody can sign in with another account while
+ * accounts it is showing, because somebody can sign in with another one while
  * it is still open.
  */
-export async function whoAsks(
-  request: NextRequest,
-): Promise<{ address: Address; refusal?: undefined } | { address?: undefined; refusal: Response }> {
+export async function whoAsks(request: NextRequest): Promise<Asking | { accounts?: undefined; networks?: undefined; refusal: Response }> {
   if (!isFromThisSite(request)) return { refusal: problemResponse("other-site", 403) };
   const session = await readSession(request.cookies);
   if (!session) return { refusal: problemResponse("signed-out", 401) };
-  const shown = request.nextUrl.searchParams.get("address") ?? "";
-  const isOwn = isAddress(shown, { strict: false }) && isAddressEqual(shown, session.address);
-  return isOwn ? { address: session.address } : { refusal: problemResponse("other-account", 403) };
+
+  const query = request.nextUrl.searchParams;
+  const { evm, solana } = session.accounts;
+  const shown: (Address | null | undefined)[] = query.getAll("address").map(toAddress);
+  if (shown.length === 0 || !shown.every((address) => address === evm || address === solana)) {
+    return { refusal: problemResponse("other-account", 403) };
+  }
+  const accounts: Accounts = { ...(shown.includes(evm) && { evm }), ...(shown.includes(solana) && { solana }) };
+
+  const asked = query.get("networks");
+  const ids = asked === null ? shownNetworks({}) : asked.split(",").filter(Boolean).map(readNetworkId);
+  if (!ids.every((id) => id !== null)) return { refusal: problemResponse("unknown-network", 400) };
+  return { accounts, networks: [...new Set(ids)].filter((id) => accounts[kindOf(id)] !== undefined) };
 }

@@ -1,10 +1,9 @@
 import type { Change, Finding } from "@/wallet/check";
 import { exactAmount, formatAmount } from "@/wallet/amount";
-import { differences, findKnown, type KnownAddress, shortAddress } from "@/wallet/address";
+import { type Address, differences, findKnown, type KnownAddress, shortAddress } from "@/wallet/address";
 import { coinOf, networkById, type NetworkId } from "@/wallet/networks";
 import type { Transfer } from "@/wallet/history";
 import type { TransferDraft } from "@/wallet/transfer";
-import type { Address } from "viem";
 
 /** The name that the app itself gives to the person's own address. */
 export const YOU = "You";
@@ -18,6 +17,7 @@ export const STATUS: Record<Transfer["status"], string> = {
   failed: "Failed",
   cancelled: "Cancelled",
   replaced: "Replaced",
+  expired: "Too late",
 };
 
 export function whose({ name }: KnownAddress): string {
@@ -67,6 +67,11 @@ export function describe(finding: Finding, draft: TransferDraft, recipient: stri
       return {
         title: `This is the ${symbol} contract itself`,
         detail: `It belongs to the ${nft ? "collection" : "token"}, not to a person. What you send here usually cannot be recovered.`,
+      };
+    case "no-wallet":
+      return {
+        title: "This is not anybody’s wallet",
+        detail: "It belongs to a program or to a token on Solana. What you send here cannot be recovered.",
       };
     case "look-alike": {
       const count = differences(draft.to, finding.known.address).filter(Boolean).length;
@@ -125,6 +130,10 @@ function describeRefusal(
       return { title, detail: `${symbol} has blocked your address or the one you are sending to.` };
     case "receiver":
       return { title, detail: "This address is a contract that does not accept NFTs. You would only lose the fee." };
+    case "too-little":
+      return { title, detail: `Nobody has used this address yet. ${symbol} only stays there if at least about 0.0009 arrives.` };
+    case "leaves-too-little":
+      return { title, detail: `Solana wants about 0.0009 ${symbol} to stay in your account. Send a little less.` };
     case "no-reason":
       return {
         title,

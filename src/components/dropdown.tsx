@@ -1,6 +1,6 @@
 "use client";
 
-import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import styles from "./dropdown.module.css";
 import { ChevronIcon } from "./icons";
 
@@ -48,6 +48,13 @@ export function Dropdown({ label, value, choices, empty, icon, className, onChan
     };
     document.addEventListener("pointerdown", closeOutside);
     return () => document.removeEventListener("pointerdown", closeOutside);
+  }, [open]);
+
+  // The list ends above the end of the screen, so that its last choice is in reach.
+  useLayoutEffect(() => {
+    if (!open || !list.current) return;
+    const { top } = list.current.getBoundingClientRect();
+    list.current.style.setProperty("--room", `${Math.round(window.innerHeight - top - 12)}px`);
   }, [open]);
 
   useEffect(() => {

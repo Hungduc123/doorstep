@@ -38,7 +38,7 @@
   }
 }
 
-/* A name plate covers whole tiles: from the ninth to the sixth, or from the second on. */
+/* A name plate covers whole tiles. Yours starts at the ninth, right above the edge of the text. */
 .on {
   position: absolute;
   top: calc((1 - var(--cut)) * var(--tile));
@@ -48,7 +48,7 @@
 }
 
 .floor[data-side="mine"] .on {
-  right: calc(5 * var(--tile));
+  left: calc(100% - 9 * var(--tile));
 }
 
 .floor[data-side="theirs"] .on {
@@ -63,9 +63,7 @@
     left: calc(var(--edge) - var(--tile));
   }
 
-  .floor .on,
   .floor[data-side] .on {
-    right: auto;
     left: var(--edge);
   }
 }

@@ -1,6 +1,7 @@
 import type { Address, Hash } from "viem";
 import { expect, it } from "vitest";
-import { combineHistory, directionOf, historyFromJson, historyToJson, type HistoryPage, isBait, peopleSentTo, type Transfer } from "@/wallet/history";
+import type { SolanaAddress } from "@/wallet/address";
+import { combineHistory, directionOf, historyFromJson, historyToJson, type HistoryPage, isBait, otherSide, peopleSentTo, type Transfer } from "@/wallet/history";
 import type { SentTransfer } from "@/wallet/sent";
 
 const ME: Address = "0x82c42AAf30665C64470129f8c6b2e90E52E4a603";
@@ -26,7 +27,7 @@ const sent = (number: number, status: SentTransfer["status"]): SentTransfer => (
 });
 
 it("puts everything in order, once, with what is still on its way", () => {
-  const list = combineHistory([page([transfer(1), transfer(4)]), page([transfer(2), transfer(1)])], [sent(4, "confirmed"), sent(5, "pending"), sent(3, "failed")], ME);
+  const list = combineHistory([page([transfer(1), transfer(4)]), page([transfer(2), transfer(1)])], [sent(4, "confirmed"), sent(5, "pending"), sent(3, "failed")], [ME]);
   expect(list.map(({ at, status }) => [at, status])).toEqual([
     [5000, "pending"],
     [4000, "confirmed"],
@@ -38,40 +39,45 @@ it("puts everything in order, once, with what is still on its way", () => {
 
 it("does not show a stretch of time in which some networks are still missing", () => {
   const first = page([transfer(9), transfer(1)], { completeSince: 5000, next: "more" });
-  expect(combineHistory([first], [sent(2, "failed")], ME).map(({ at }) => at)).toEqual([9000]);
-  expect(combineHistory([first, page([transfer(3)])], [], ME).map(({ at }) => at)).toEqual([9000, 3000, 1000]);
+  expect(combineHistory([first], [sent(2, "failed")], [ME]).map(({ at }) => at)).toEqual([9000]);
+  expect(combineHistory([first, page([transfer(3)])], [], [ME]).map(({ at }) => at)).toEqual([9000, 3000, 1000]);
 });
 
 it("only shows what this account sent", () => {
-  expect(combineHistory([], [{ ...sent(1, "pending"), from: MAI }], ME)).toEqual([]);
+  expect(combineHistory([], [{ ...sent(1, "pending"), from: MAI }], [ME])).toEqual([]);
 });
 
 it("remembers which NFT was sent, until the network lists it", () => {
   const nft = { tokenId: "3", standard: "ERC-721", name: "Round Lantern", collection: "Lanterns", picture: null, isSpam: false } as const;
-  expect(combineHistory([], [{ ...sent(1, "pending"), nft }], ME)[0].nft).toEqual(nft);
-  expect(combineHistory([], [sent(1, "pending")], ME)[0]).not.toHaveProperty("nft");
+  expect(combineHistory([], [{ ...sent(1, "pending"), nft }], [ME])[0].nft).toEqual(nft);
+  expect(combineHistory([], [sent(1, "pending")], [ME])[0]).not.toHaveProperty("nft");
 });
 
 it("borrows a logo from the token list", () => {
   const held = { ...usdc, name: "USD Coin", balance: 1n, price: 1, logo: "https://static.alchemyapi.io/images/1.png" };
-  expect(combineHistory([page([transfer(1)])], [], ME, [held])[0].token.logo).toBe(held.logo);
+  expect(combineHistory([page([transfer(1)])], [], [ME], [held])[0].token.logo).toBe(held.logo);
 });
 
 it("knows which way a transfer went", () => {
-  expect(directionOf({ from: ME, to: MAI }, ME)).toBe("sent");
-  expect(directionOf({ from: MAI, to: ME }, ME)).toBe("received");
-  expect(directionOf({ from: ME, to: ME }, ME)).toBe("to-yourself");
+  expect(directionOf({ from: ME, to: MAI }, [ME])).toBe("sent");
+  expect(directionOf({ from: MAI, to: ME }, [ME])).toBe("received");
+  expect(directionOf({ from: ME, to: ME }, [ME])).toBe("to-yourself");
+
+  const [mine, theirs] = ["EfnWYCroPXr49sT9FZ795EVb2bPNWWU3vfTrPPeejjPw", "DNRbnb47E95rS3MxioThHTzBFyaAgpYwyFBG7YzhmSGU"] as SolanaAddress[];
+  expect(directionOf({ from: mine, to: theirs }, [ME, mine])).toBe("sent");
+  expect(directionOf({ from: theirs, to: mine }, [ME, mine])).toBe("received");
+  expect(otherSide({ from: theirs, to: mine }, [ME, mine])).toBe(theirs);
 });
 
 it("finds bait in both directions, and is not fooled by a token that only claims to be sent", () => {
   const known = [{ name: "Mai", address: MAI }];
-  expect(isBait(transfer(1, { from: NOT_MAI, to: ME }), ME, known)).toBe(true);
-  expect(isBait(transfer(1, { to: NOT_MAI }), ME, known)).toBe(true);
-  expect(isBait(transfer(1), ME, known)).toBe(false);
+  expect(isBait(transfer(1, { from: NOT_MAI, to: ME }), [ME], known)).toBe(true);
+  expect(isBait(transfer(1, { to: NOT_MAI }), [ME], known)).toBe(true);
+  expect(isBait(transfer(1), [ME], known)).toBe(false);
 
   const fake = { ...usdc, address: "0x2a7e1337592Eb2baA68b182062416A5d8343a9BE" as Address };
   const list = [transfer(1), transfer(2, { to: NOT_MAI, token: fake }), transfer(3, { from: NOT_MAI, to: ME })];
-  expect(peopleSentTo(list, ME, (token) => token.address === usdc.address)).toEqual([MAI]);
+  expect(peopleSentTo(list, [ME], (token) => token.address === usdc.address)).toEqual([MAI]);
 });
 
 it("survives the trip from server to browser", () => {

@@ -2,9 +2,9 @@ import { createPublicClient, custom, encodeFunctionResult, parseGwei, type Publi
 import { base, mainnet } from "viem/chains";
 import { expect, it } from "vitest";
 import { transferFee } from "@/wallet/fee";
-import type { TransferDraft } from "@/wallet/transfer";
+import type { EvmDraft } from "@/wallet/transfer";
 
-const draft: TransferDraft = {
+const draft: EvmDraft = {
   from: "0x82c42AAf30665C64470129f8c6b2e90E52E4a603",
   to: "0x9f91DA9b434813122606F5E8961296a80622dA61",
   amount: 1n,

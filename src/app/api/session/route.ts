@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { isFromThisSite, problemResponse } from "@/server/guard";
 import { MAX_BODY_BYTES } from "@/server/rpc-policy";
-import { openSession, readSession } from "@/server/session";
+import { addSession, openSession, readSession } from "@/server/session";
 import { checkSignIn } from "@/server/sign-in";
 import { siteAddress } from "@/server/site";
 
@@ -9,10 +9,10 @@ import { siteAddress } from "@/server/site";
 export async function GET(request: NextRequest) {
   if (!isFromThisSite(request)) return problemResponse("other-site", 403);
   const session = await readSession(request.cookies);
-  return Response.json({ address: session?.address ?? null }, { headers: { "cache-control": "no-store" } });
+  return Response.json({ accounts: session?.accounts ?? {} }, { headers: { "cache-control": "no-store" } });
 }
 
-/** Signs in with a message that the wallet has signed. */
+/** Signs in with a message that the wallet has signed. Whoever is signed in already adds an account. */
 export async function POST(request: NextRequest) {
   if (!isFromThisSite(request)) return problemResponse("other-site", 403);
   const site = siteAddress(request.headers.get("host"));
@@ -31,19 +31,26 @@ export async function POST(request: NextRequest) {
   if (!signingIn || signingIn.until < Date.now()) return problemResponse("too-late", 401);
 
   const signedIn = await checkSignIn({ ...body, nonce: signingIn.nonce, site }).catch(() => null);
-  if (signedIn) session.signedIn = signedIn;
+  if (signedIn) session.signedIn = addSession(session.signedIn, signedIn);
   await session.save();
   return signedIn
-    ? Response.json({ address: signedIn.address }, { headers })
+    ? Response.json({ accounts: session.signedIn!.accounts }, { headers })
     : Response.json({ problem: "bad-signature" }, { status: 401, headers });
 }
 
+/** Signs out, or with `kind` only one of the two accounts. */
 export async function DELETE(request: NextRequest) {
   if (!isFromThisSite(request)) return problemResponse("other-site", 403);
   const headers = new Headers({ "cache-control": "no-store" });
   const session = await openSession(request, headers);
-  session?.destroy();
-  return Response.json({ address: null }, { headers });
+  const kind = request.nextUrl.searchParams.get("kind");
+  const { evm, solana } = session?.signedIn?.accounts ?? {};
+  const left = kind === "solana" ? { ...(evm && { evm }) } : kind === "evm" ? { ...(solana && { solana }) } : {};
+  if (session?.signedIn && Object.keys(left).length > 0) {
+    session.signedIn = { ...session.signedIn, accounts: left };
+    await session.save();
+  } else session?.destroy();
+  return Response.json({ accounts: left }, { headers });
 }
 
 async function readBody(request: NextRequest): Promise<{ message: string; signature: string } | null> {

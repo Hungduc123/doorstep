@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 /** Looks like a key, so that a test can search for it in everything a browser receives. */
 export const TEST_KEY = "test-key-that-must-stay-on-the-server";
 
+/** `body` as text is sent as it is, letter by letter. */
 type Answer = { status?: number; body: unknown };
 export type Ask = {
   kind: "tokens" | "rpc" | "nfts";
@@ -22,7 +23,7 @@ export async function startFakeAlchemy(answer: (ask: Ask) => Answer | Promise<An
   const server = createServer(async (request, response) => {
     const send = ({ status = 200, body }: Answer) => {
       response.writeHead(status, { "content-type": "application/json" });
-      response.end(JSON.stringify(body));
+      response.end(typeof body === "string" ? body : JSON.stringify(body));
     };
     // One of /data/v1/{key}/assets/tokens/by-address, /rpc/{network}/v2/{key} and /nft/{network}/v3/{key}/{method}.
     const { pathname, searchParams } = new URL(request.url!, "http://localhost");

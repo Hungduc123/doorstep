@@ -1,5 +1,7 @@
 import type { Address, Hash, PublicClient, ReplacementReason } from "viem";
+import type { TransactionId } from "./transfer";
 
+/** A transaction on Ethereum, or on a network that works like it. */
 export type SentRequest = {
   hash: Hash;
   from: Address;
@@ -10,8 +12,11 @@ export type SentRequest = {
   nonce?: number;
 };
 
-/** How a sent transaction ended. `hash` is the one that made it into a block. */
-export type Landing = { status: "confirmed" | "failed" | "cancelled" | "replaced"; hash: Hash };
+/**
+ * How a sent transaction ended. `hash` is the one that made it into a block. One
+ * that is "expired" never will: Solana only takes a transaction for about a minute.
+ */
+export type Landing = { status: "confirmed" | "failed" | "cancelled" | "replaced" | "expired"; hash: TransactionId };
 
 /**
  * Waits until the transaction is in a block, for as long as it takes.

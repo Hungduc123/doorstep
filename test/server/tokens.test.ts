@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/tokens/route";
-import { readToken } from "@/server/alchemy";
+import { readToken } from "@/server/tokens";
 import { type Ask, startFakeAlchemy, TEST_KEY } from "../support/fake-alchemy";
 import { cookieOf, requestFrom, SECRET } from "../support/session";
 
@@ -66,7 +66,7 @@ describe("GET /api/tokens", () => {
     const groups = fake.asked.map(({ body }) => body.addresses[0].networks as string[]);
     expect(Math.max(...groups.map((group) => group.length))).toBeLessThanOrEqual(5);
     expect(groups.flat().sort()).toEqual(
-      ["arb-mainnet", "base-mainnet", "base-sepolia", "eth-mainnet", "eth-sepolia", "matic-mainnet", "opt-mainnet"].sort(),
+      ["arb-mainnet", "base-mainnet", "eth-mainnet", "matic-mainnet", "opt-mainnet", "robinhood-mainnet"],
     );
   });
 
@@ -87,7 +87,7 @@ describe("GET /api/tokens", () => {
     };
     const { tokens, unavailable } = await (await get(ADDRESS)).json();
     expect(tokens).toHaveLength(1);
-    expect(unavailable).toEqual([8453, 11155111, 84532]);
+    expect(unavailable).toEqual([8453, 4663]);
   });
 
   it("leaves out only the network that is switched off in the Alchemy app", async () => {

@@ -71,6 +71,15 @@
   letter-spacing: -0.01em;
 }
 
+/* The door stands on the right, at the bottom of the sign. */
+.logo {
+  position: absolute;
+  right: 56px;
+  bottom: 56px;
+  width: auto;
+  height: calc(2 * var(--tile));
+}
+
 .text {
   max-width: 30ch;
   margin-block: 20px 32px;
@@ -133,6 +142,10 @@
   .sign h1 {
     font-size: 7.25rem;
   }
+
+  .logo {
+    height: calc(1.4 * var(--tile));
+  }
 }
 
 /* Whole tiles still: four across, with half a tile of floor on both sides. */
@@ -160,6 +173,13 @@
 
   .sign h1 {
     font-size: 15.5vw;
+  }
+
+  /* No room next to the text, so it goes on top. */
+  .logo {
+    position: static;
+    height: calc(1.1 * var(--tile));
+    margin-bottom: 14px;
   }
 
   .text {

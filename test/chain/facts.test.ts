@@ -3,9 +3,8 @@ import { baseSepolia } from "viem/chains";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { judge } from "@/wallet/check";
 import { readFacts } from "@/wallet/facts";
-import type { Token } from "@/wallet/token";
 import type { MovedNft } from "@/wallet/nft";
-import { toRequest, type TransferDraft } from "@/wallet/transfer";
+import { type EvmDraft, toRequest } from "@/wallet/transfer";
 import { type Chain, people, startChain } from "../support/chain";
 import { stubborn, testCoffees, testLanterns, testLiar, testSilent, testToll, testUSD, testVault, testWrapper } from "../support/contracts";
 
@@ -52,7 +51,7 @@ beforeAll(async () => {
 });
 afterAll(() => chain?.stop());
 
-const token = (address: Address | null, decimals = 6): Token => ({
+const token = (address: Address | null, decimals = 6): EvmDraft["token"] => ({
   chainId: 84532,
   address,
   symbol: "TEST",
@@ -61,7 +60,7 @@ const token = (address: Address | null, decimals = 6): Token => ({
   balance: 0n,
   price: null, logo: null,
 });
-const draft = (address: Address | null, amount: bigint, to: Address = bob): TransferDraft => ({
+const draft = (address: Address | null, amount: bigint, to: Address = bob): EvmDraft => ({
   from: alice,
   to,
   token: token(address),
@@ -76,14 +75,14 @@ const nft = (standard: MovedNft["standard"], tokenId: string): MovedNft => ({
   picture: null,
   isSpam: false,
 });
-const lantern = (tokenId: string, to: Address = bob): TransferDraft => ({
+const lantern = (tokenId: string, to: Address = bob): EvmDraft => ({
   from: alice,
   to,
   token: token(lanterns, 0),
   amount: 1n,
   nft: nft("ERC-721", tokenId),
 });
-const coffee = (amount: bigint, to: Address = bob): TransferDraft => ({
+const coffee = (amount: bigint, to: Address = bob): EvmDraft => ({
   from: alice,
   to,
   token: token(coffees, 0),

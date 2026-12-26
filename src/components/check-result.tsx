@@ -1,6 +1,6 @@
-import type { Address } from "viem";
+import { formatUnits } from "viem";
 import type { CheckState } from "@/state/use-check";
-import { differences, inGroups } from "@/wallet/address";
+import { type Address, differences, inGroups, isEvm, sameAddress, startOf } from "@/wallet/address";
 import { formatAmount, formatMoney } from "@/wallet/amount";
 import type { Finding } from "@/wallet/check";
 import { coinOf, networkById } from "@/wallet/networks";
@@ -90,14 +90,15 @@ function Answer({ draft, checked, recipient, coinPrice, onReplaceAddress }: Omit
 
 function Balances({ draft, facts, recipient, coinPrice }: Pick<Props, "recipient" | "coinPrice"> & { draft: TransferDraft; facts: Checked["facts"] }) {
   const { symbol, decimals, chainId } = draft.token;
-  const toYourself = draft.from === draft.to;
+  const toYourself = sameAddress(draft.from, draft.to);
   const rows = [{ who: YOU, ...facts.sender }, ...(toYourself ? [] : [{ who: recipient, ...facts.recipient }])];
   // Six digits are enough, unless they hide the change.
   const digits = rows.every(({ before, after }) => before === after || show(before, 6) !== show(after, 6)) ? 6 : decimals;
   function show(value: bigint, places: number) {
     return formatAmount(value, decimals, places);
   }
-  const feeInDollars = coinPrice === null ? null : Number(formatAmount(facts.fee, coinOf(chainId).decimals, 18)) * coinPrice;
+  const inDollars = (coins: bigint) =>
+    coinPrice === null ? "" : ` (${formatMoney(Number(formatUnits(coins, coinOf(chainId).decimals)) * coinPrice)})`;
 
   return (
     <table className={styles.balances}>
@@ -124,9 +125,18 @@ function Balances({ draft, facts, recipient, coinPrice }: Pick<Props, "recipient
           <th scope="row">Network fee</th>
           <td colSpan={2}>
             up to {formatCoins(chainId, facts.fee)}
-            {feeInDollars !== null && ` (${formatMoney(feeInDollars)})`}
+            {inDollars(facts.fee)}
           </td>
         </tr>
+        {facts.deposit !== undefined && facts.deposit > 0n && (
+          <tr>
+            <th scope="row">Deposit</th>
+            <td colSpan={2}>
+              {formatCoins(chainId, facts.deposit)}
+              {inDollars(facts.deposit)}, so that {recipient} can hold {symbol}
+            </td>
+          </tr>
+        )}
       </tbody>
     </table>
   );
@@ -145,8 +155,8 @@ function Comparison({ entered, known, label }: { entered: Address; known: Addres
           <Tile address={address} size="large" />
           <dt>{title}</dt>
           <dd translate="no">
-            <span>0x</span>
-            <span className={styles.groups}>
+            {isEvm(address) && <span>{startOf(address)}</span>}
+            <span className={styles.groups} data-long={!isEvm(address) || undefined}>
               {inGroups(address).map((group, index) => (
                 <span key={index}>
                   {Array.from(group, (character, position) =>

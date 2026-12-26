@@ -2,7 +2,7 @@ import { useHouse } from "@/state/use-house";
 import { useHydrated } from "@/state/use-hydrated";
 import { useNftHistory } from "@/state/use-reading";
 import { combineHistory } from "@/wallet/history";
-import { networkById } from "@/wallet/networks";
+import { explorerPage, networkById } from "@/wallet/networks";
 import { type Nft, nftIn, nftKey, shortId } from "@/wallet/nft";
 import { CopyButton } from "./copy-button";
 import { OutsideIcon } from "./icons";
@@ -28,7 +28,7 @@ function Piece({ nft }: { nft: Nft }) {
   const { open, sending, startSending, goTo } = useHouse();
   const { chainId, contract, tokenId, name, collection, standard, balance, description, traits, isSpam } = nft;
   const network = networkById(chainId);
-  const explorer = network.blockExplorers.default;
+  const explorer = explorerPage(chainId, { contract, tokenId });
 
   return (
     <section aria-labelledby="nft-title">
@@ -68,7 +68,7 @@ function Piece({ nft }: { nft: Nft }) {
             {!open.example && (
               <a
                 className="icon-button"
-                href={`${explorer.url}/nft/${contract}/${tokenId}`}
+                href={explorer.url}
                 target="_blank"
                 rel="noreferrer"
                 aria-label={`Show on ${explorer.name}`}
@@ -115,7 +115,7 @@ function Piece({ nft }: { nft: Nft }) {
 }
 
 function Past({ nft }: { nft: Nft }) {
-  const { open, sentHere } = useHouse();
+  const { open, mine, sentHere } = useHouse();
   const { data, isPending, refetch } = useNftHistory(open.wallet, nft);
   // The server does not know in which time zone somebody lives.
   const hydrated = useHydrated();
@@ -132,7 +132,7 @@ function Past({ nft }: { nft: Nft }) {
     );
   }
   const isThis = (moved: ReturnType<typeof nftIn>) => moved !== null && nftKey(moved) === nftKey(nft);
-  const transfers = combineHistory([data], sentHere.filter((sent) => isThis(nftIn(sent))), open.wallet.address);
+  const transfers = combineHistory([data], sentHere.filter((sent) => isThis(nftIn(sent))), mine);
   if (transfers.length === 0) return <p>The network has no record of it.</p>;
   return (
     <ol className={styles.past}>

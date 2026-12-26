@@ -1,5 +1,4 @@
-import type { Address } from "viem";
-import { shortAddress } from "@/wallet/address";
+import { type Address, shortAddress } from "@/wallet/address";
 import styles from "./person-line.module.css";
 import { Tile } from "./tile";
 

@@ -1,8 +1,8 @@
-import { BaseError, type Hash, ResourceUnavailableRpcError, UserRejectedRequestError } from "viem";
+import { BaseError, ResourceUnavailableRpcError, UserRejectedRequestError } from "viem";
 import type { KnownAddress } from "./address";
 import { type Change, type Finding, judge, strictestLevel, type TransferFacts, whatGotWorse } from "./check";
-import type { Wallet } from "./source";
-import type { TransferDraft } from "./transfer";
+import type { Engine, Signed } from "./source";
+import type { TransactionId, TransferDraft } from "./transfer";
 
 export type Checked = { facts: TransferFacts; findings: Finding[] };
 
@@ -15,10 +15,10 @@ export type SendStage =
   | { at: "signing" }
   | { at: "declined" }
   | { at: "problem"; message: string }
-  | { at: "sent"; id: Hash };
+  | { at: "sent"; id: TransactionId };
 
 type Order = {
-  wallet: Wallet;
+  wallet: Engine;
   draft: TransferDraft;
   /** The result that was on screen when the person pressed "Send". */
   shown: Checked;
@@ -26,8 +26,8 @@ type Order = {
   /** Stops the order, as long as the wallet has not been asked. */
   signal?: AbortSignal;
   onStage(stage: SendStage): void;
-  /** Called as soon as the wallet gives a hash, even if nobody is watching the screen. */
-  onSent(hash: Hash): void;
+  /** Called as soon as the transaction is out, even if nobody is watching the screen. */
+  onSent(signed: Signed): void;
 };
 
 /**
@@ -55,9 +55,9 @@ export async function sendTransfer({ wallet, draft, shown, known, signal, onStag
     onStage({ at: "switching" });
     await wallet.switchTo(draft.token.chainId);
     onStage({ at: "signing" });
-    const hash = await wallet.sign(draft);
-    onSent(hash);
-    onStage({ at: "sent", id: hash });
+    const signed = await wallet.sign(draft);
+    onSent(signed);
+    onStage({ at: "sent", id: signed.hash });
   } catch (error) {
     onStage(hasCause(error, UserRejectedRequestError) ? { at: "declined" } : { at: "problem", message: explain(error) });
   }
@@ -66,7 +66,11 @@ export async function sendTransfer({ wallet, draft, shown, known, signal, onStag
 const hasCause = (error: unknown, type: new (...args: never[]) => Error) =>
   error instanceof type || (error instanceof BaseError && Boolean(error.walk((cause) => cause instanceof type)));
 
+/** The network turned down what the wallet had signed. The message is for the person. */
+export class NotAccepted extends Error {}
+
 function explain(error: unknown): string {
+  if (error instanceof NotAccepted) return error.message;
   if (hasCause(error, ResourceUnavailableRpcError)) {
     return "Your wallet already has a request open. Answer that one first, then try again.";
   }

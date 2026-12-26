@@ -1,5 +1,6 @@
 import type { Address } from "viem";
 import { expect, it } from "vitest";
+import type { SolanaAddress } from "@/wallet/address";
 import { findPeople, peopleByUse, readName, readRecipient } from "@/wallet/people";
 import type { SentTransfer } from "@/wallet/sent";
 
@@ -10,6 +11,7 @@ const saved = [
   { name: "Mai", address: at("3") },
   { name: "Exchange", address: at("4") },
 ];
+const onSolana = "DNRbnb47E95rS3MxioThHTzBFyaAgpYwyFBG7YzhmSGU" as SolanaAddress;
 const names = (list: { name: string }[]) => list.map(({ name }) => name);
 
 it("finds people without accents or capitals, whoever starts with it first", () => {
@@ -34,10 +36,24 @@ it("does not allow two people with the same name", () => {
   expect(readName("  ", saved, null)).toEqual({ problem: "empty" });
 });
 
+it("lets one person have an address of each kind", () => {
+  expect(readName("mai", saved, onSolana)).toEqual({ name: "mai" });
+  expect(readName("mai", [...saved, { name: "Mai", address: onSolana }], at("5"))).toEqual({ problem: "taken" });
+});
+
 it("reads a whole name as the address of that person, and never guesses", () => {
-  expect(readRecipient("anh duc", saved)).toEqual({ ok: true, address: at("2") });
-  expect(readRecipient("anh", saved)).toEqual({ ok: false, problem: "no-such-name" });
-  expect(readRecipient("0x12", saved)).toMatchObject({ problem: "length" });
-  expect(readRecipient("0x12g", saved)).toEqual({ ok: false, problem: "not-an-address" });
-  expect(readRecipient("mai.eth", saved)).toEqual({ ok: false, problem: "name" });
+  expect(readRecipient("anh duc", saved, "evm")).toEqual({ ok: true, address: at("2") });
+  expect(readRecipient("anh", saved, "evm")).toEqual({ ok: false, problem: "no-such-name" });
+  expect(readRecipient("0x12", saved, "evm")).toMatchObject({ problem: "length" });
+  expect(readRecipient("0x12g", saved, "evm")).toEqual({ ok: false, problem: "not-an-address" });
+  expect(readRecipient("mai.eth", saved, "evm")).toEqual({ ok: false, problem: "name" });
+});
+
+it("only finds the address that works on the network", () => {
+  const both = [...saved, { name: "Mai", address: onSolana }];
+  expect(readRecipient("mai", both, "evm")).toEqual({ ok: true, address: at("3") });
+  expect(readRecipient("mai", both, "solana")).toEqual({ ok: true, address: onSolana });
+  expect(readRecipient("mai", saved, "solana")).toEqual({ ok: false, problem: "no-such-name" });
+  expect(readRecipient(at("3"), both, "solana")).toEqual({ ok: false, problem: "other-kind", kind: "evm" });
+  expect(readRecipient(onSolana, both, "evm")).toEqual({ ok: false, problem: "other-kind", kind: "solana" });
 });

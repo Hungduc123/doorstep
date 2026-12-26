@@ -7,10 +7,9 @@ import { Who } from "./who";
 
 /** Who was on the other end of a transfer, and which way it went. */
 export function Party({ transfer }: { transfer: Transfer }) {
-  const { open, known } = useHouse();
-  const owner = open.wallet.address;
-  const direction = directionOf(transfer, owner);
-  const person = otherSide(transfer, owner);
+  const { mine, known } = useHouse();
+  const direction = directionOf(transfer, mine);
+  const person = otherSide(transfer, mine);
 
   if (direction === "to-yourself") return <span className={styles.party}>Sent to yourself</span>;
   // NFTs are made by sending them from an address that nobody has.

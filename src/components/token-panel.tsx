@@ -1,11 +1,13 @@
 import { useHouse } from "@/state/use-house";
 import { problemOf } from "@/state/use-reading";
 import { formatMoney } from "@/wallet/amount";
-import { networkById, networks } from "@/wallet/networks";
+import { isTestNetwork, namesOf } from "@/wallet/networks";
 import { showSmall } from "@/wallet/sent";
 import { type Token, tokenKey } from "@/wallet/token";
 import { Fold } from "./fold";
+import { CONNECT, NothingInView } from "./nothing-in-view";
 import { Notice } from "./notice";
+import { PanelHead } from "./panel-head";
 import styles from "./panel.module.css";
 import { ReadProblem } from "./read-problem";
 import { LoadingRows, Row, Rows } from "./row";
@@ -13,9 +15,10 @@ import { Switch } from "./switch";
 import { TokenLine } from "./token-line";
 
 export function TokenPanel() {
-  const { tokensQuery, listed, withSmall, form, startSending } = useHouse();
-  const { data, error, isPending, refetch } = tokensQuery;
+  const { open, tokensQuery, network, inView, missingKinds, listed, withSmall, form, startSending } = useHouse();
+  const { data, error, isPending, isPlaceholderData, refetch } = tokensQuery;
   const { priced, test, unpriced, small, total } = listed;
+  const missing = data?.unavailable.filter((id) => inView.includes(id)) ?? [];
 
   const rows = (tokens: readonly Token[]) => (
     <Rows>
@@ -31,64 +34,82 @@ export function TokenPanel() {
     </Rows>
   );
 
-  if (isPending) return <LoadingRows>Loading your tokens</LoadingRows>;
-  if (!data) {
-    return <ReadProblem what="Your tokens" problem={problemOf(error) ?? "unreachable"} onRetry={() => refetch()} />;
-  }
-  const missing = data.unavailable.map((id) => networkById(id).name).join(", ");
-
+  const isEmpty = [priced, test, unpriced, small].every((list) => list.length === 0);
+  const offerSolana = network === null && missingKinds.includes("solana") && open.accounts !== null;
   return (
     <section aria-label="Tokens">
-      <div className={styles.head}>
-        <p className={styles.total}>
-          <span className="visually-hidden">Together worth </span>
-          {formatMoney(total)}
-        </p>
-        <Switch checked={withSmall} onChange={(checked) => showSmall.set(() => checked)}>
-          Show under $0.01
-        </Switch>
-      </div>
+      <PanelHead>
+        {data && inView.length > 0 && (
+          <p className={styles.total}>
+            {network !== null && isTestNetwork(network) ? (
+              "Test tokens"
+            ) : (
+              <>
+                <span className="visually-hidden">Together worth </span>
+                {formatMoney(total)}
+              </>
+            )}
+          </p>
+        )}
+      </PanelHead>
 
-      {error && (
-        <Notice level="note" title="These balances may be out of date">
-          <p>The last update did not get through.</p>
-        </Notice>
-      )}
-      {missing && (
-        <Notice level="note" title={`${missing} did not answer`}>
-          <p>Tokens there are missing from this list.</p>
-        </Notice>
-      )}
-      {(error || missing) && (
-        <button type="button" className={`button-outline ${styles.again}`} onClick={() => refetch()}>
-          Try again
-        </button>
-      )}
-      {data.tokens.length === 0 && (
-        <p className={styles.empty}>
-          This address has no tokens on {networks.map((network) => network.name).join(", ")}.
-        </p>
-      )}
-
-      {priced.length > 0 && rows(priced)}
-      {!withSmall && small.length > 0 && (
-        <p className={styles.note}>
-          {small.length === 1 ? "1 token is" : `${small.length} tokens are`} worth less than $0.01 and not shown.
-        </p>
-      )}
-      {test.length > 0 && (
+      {inView.length === 0 ? (
+        <NothingInView />
+      ) : isPending || (isPlaceholderData && isEmpty) ? (
+        // Right after a network was switched on, there are only the tokens on the others.
+        <LoadingRows>Loading your tokens</LoadingRows>
+      ) : !data ? (
+        <ReadProblem what="Your tokens" problem={problemOf(error) ?? "unreachable"} onRetry={() => refetch()} />
+      ) : (
         <>
-          <h3 className={styles.group}>Test networks</h3>
-          {rows(test)}
+          {error && (
+            <Notice level="note" title="These balances may be out of date">
+              <p>The last update did not get through.</p>
+            </Notice>
+          )}
+          {missing.length > 0 && (
+            <Notice level="note" title={`${namesOf(missing)} did not answer`}>
+              <p>Tokens there are missing from this list.</p>
+            </Notice>
+          )}
+          {(error || missing.length > 0) && (
+            <button type="button" className={`button-outline ${styles.again}`} onClick={() => refetch()}>
+              Try again
+            </button>
+          )}
+          {isEmpty && missing.length < inView.length && <p className={styles.empty}>You have no tokens on {namesOf(inView)}.</p>}
+
+          {priced.length > 0 && rows(priced)}
+          {small.length > 0 && (
+            <div className={styles.small}>
+              <Switch checked={withSmall} onChange={(checked) => showSmall.set(() => checked)}>
+                {`Show ${small.length} worth less than $0.01`}
+              </Switch>
+            </div>
+          )}
+          {test.length > 0 && (
+            <>
+              {network === null && <h3 className={styles.group}>Test networks</h3>}
+              {rows(test)}
+            </>
+          )}
+          {unpriced.length > 0 && (
+            <Fold
+              title={`${unpriced.length} without a price`}
+              why="Anyone can put a token in your wallet, under any name. Without a price it is most likely spam."
+            >
+              {rows(unpriced)}
+            </Fold>
+          )}
+          {offerSolana && (
+            <div className={styles.offer}>
+              <p>Your tokens on Solana are not here yet.</p>
+              <button type="button" className="button-outline" onClick={() => open.accounts!.add("solana")}>
+                {CONNECT.solana}
+              </button>
+            </div>
+          )}
         </>
-      )}
-      {unpriced.length > 0 && (
-        <Fold
-          title={`${unpriced.length} without a price`}
-          why="Anyone can put a token in your wallet, under any name. Without a price it is most likely spam."
-        >
-          {rows(unpriced)}
-        </Fold>
       )}
     </section>
   );

@@ -1,10 +1,10 @@
-import { networks } from "@/wallet/networks";
+import { useHouse } from "@/state/use-house";
+import { namesOf } from "@/wallet/networks";
 import { Notice } from "./notice";
-
-const names = networks.map((network) => network.name).join(", ");
 
 /** `what`: "Your tokens" or "Your history". */
 export function ReadProblem({ what, problem, onRetry }: { what: string; problem: string; onRetry(): void }) {
+  const { inView } = useHouse();
   const again = (
     <button type="button" className="button-outline" onClick={onRetry}>
       Try again
@@ -26,7 +26,7 @@ export function ReadProblem({ what, problem, onRetry }: { what: string; problem:
     return (
       <Notice level="stop" title="Alchemy refused to answer">
         <p>Open your app in the Alchemy dashboard and check that these networks are switched on:</p>
-        <p>{names}.</p>
+        <p>{namesOf(inView)}.</p>
         {again}
       </Notice>
     );

@@ -69,7 +69,7 @@ describe("GET /api/nfts", () => {
         ],
       },
     });
-    expect(fake.asked).toHaveLength(7);
+    expect(fake.asked).toHaveLength(6);
     expect(fake.asked.every(({ method, body }) => method === "getNFTsForOwner" && body.owner === ME)).toBe(true);
   });
 
@@ -105,7 +105,7 @@ describe("GET /api/nfts", () => {
     answer = (ask) => (ask.network === "base-mainnet" && refusals-- > 0 ? { status: 429, body: {} } : on("base-mainnet", { ownedNfts: [entry()] })(ask));
     const started = Date.now();
     expect((await get()).body).toMatchObject({ unavailable: [], nfts: [{ tokenId: "3" }] });
-    expect(fake.asked).toHaveLength(9);
+    expect(fake.asked).toHaveLength(8);
     expect(Date.now() - started).toBeGreaterThan(2_000);
   });
 

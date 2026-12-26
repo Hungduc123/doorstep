@@ -1,5 +1,5 @@
-import { type Address, type Hash, isAddressEqual, keccak256, parseUnits, stringToHex, UserRejectedRequestError, zeroAddress } from "viem";
-import type { SavedAddress } from "./address";
+import { keccak256, parseUnits, stringToHex, UserRejectedRequestError, zeroAddress } from "viem";
+import { type Address, sameAddress, type SavedAddress, type SolanaAddress } from "./address";
 import type { TransferFacts } from "./check";
 import { exampleNfts, HELD_NFTS } from "./example-nfts";
 import type { HistoryPage, Transfer } from "./history";
@@ -9,7 +9,7 @@ import type { Wallet } from "./source";
 import { createStore, type Store } from "./store";
 import { type Token, tokenKey } from "./token";
 import type { Landing } from "./track";
-import { assetKey, type TransferDraft } from "./transfer";
+import { assetKey, type TransactionId, type TransferDraft } from "./transfer";
 
 /**
  * A wallet to try without connecting one. Addresses, balances and prices are
@@ -25,13 +25,15 @@ export type ExampleWallet = Wallet & {
 };
 
 /** What the person does in the wallet, and what the network does after that. */
-export type Answer = "approve" | "decline" | "fail" | "speed-up" | "cancel";
+export type Answer = "approve" | "decline" | "fail" | "speed-up" | "cancel" | "expire";
 
-const OWNER: Address = "0x82c42AAf30665C64470129f8c6b2e90E52E4a603";
+const OWNER = "0x82c42AAf30665C64470129f8c6b2e90E52E4a603";
+const OWNER_ON_SOLANA = "EfnWYCroPXr49sT9FZ795EVb2bPNWWU3vfTrPPeejjPw" as SolanaAddress;
 const MAI: Address = "0x9f91DA9b434813122606F5E8961296a80622dA61";
 const NOT_MAI: Address = "0x9f91C721a4400Ac4C0096d506E352580da33dA61";
 const DAD: Address = "0xE2bAf289cf7674D4c4A21Ba27c482fA9EaBcde28";
 const EXCHANGE: Address = "0x73C9347B0276fa834Bc9ECA61dF8fF512bCd01Cc";
+const LAN = "DNRbnb47E95rS3MxioThHTzBFyaAgpYwyFBG7YzhmSGU" as SolanaAddress;
 const STRANGER: Address = "0x3cc80c9D79bBCf395241B015b91E187a3eA84e6f";
 const STUBBORN_CONTRACT: Address = "0x30B7836f6019acc11eBf7258285e2a3AC08fbe26";
 
@@ -39,6 +41,7 @@ export const exampleAddresses: SavedAddress[] = [
   { name: "Mai", address: MAI },
   { name: "Dad", address: DAD },
   { name: "Exchange", address: EXCHANGE },
+  { name: "Lan", address: LAN },
 ];
 
 const token = (
@@ -56,6 +59,8 @@ const USDC_BASE = token(8453, "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", "USD
 const TOLL_BASE = token(8453, "0xd9e9C9594Fa3cC73F1e38206fC1cc63bD761cE8c", "TOLL", "Tollgate", 18, "5400", 0.012);
 const ARB = token(42161, "0x912CE59144191C1204E64559FE8253a0e49E6548", "ARB", "Arbitrum", 18, "320.75", 0.41);
 
+const SOL = token("solana", null, "SOL", "Solana", 9, "1.84", 142);
+
 const HOLDINGS: readonly Token[] = [
   token(1, null, "ETH", "Ether", 18, "0.8421", 3330),
   USDC_BASE,
@@ -63,10 +68,14 @@ const HOLDINGS: readonly Token[] = [
   ARB,
   ETH_BASE,
   TOLL_BASE,
+  SOL,
   token(10, null, "ETH", "Ether", 18, "0.0000021", 3330),
   token(137, null, "POL", "POL", 18, "0.0118", 0.38),
   token(8453, "0x2a7e1337592Eb2baA68b182062416A5d8343a9BE", "USDC", "USD Coin", 6, "90000", null),
   token(8453, "0x5560dDd04bE78E15223C9cD19a129e942A5d9dE1", "FREE", "Claim your reward", 18, "1", null),
+  // Test networks are hidden until somebody switches them on.
+  token(84532, null, "ETH", "Ether", 18, "0.5", null),
+  token("solana-devnet", null, "SOL", "Solana", 9, "2", null),
 ];
 
 /** Transfers worth trying, in the order of the menu. */
@@ -89,6 +98,7 @@ const PAST: readonly (Pick<Transfer, "from" | "to"> & { ago: number; amount: str
   { ago: 2 * DAY + 15 * MINUTE, from: STRANGER, to: OWNER, nft: exampleNfts.PRIZE, amount: "1" },
   { ago: 3 * DAY + 40 * MINUTE, from: EXCHANGE, to: OWNER, token: USDC_BASE, amount: "1324.99" },
   { ago: 4 * DAY + 200 * MINUTE, from: MAI, to: OWNER, nft: exampleNfts.COFFEE, amount: "3" },
+  { ago: 5 * DAY + 70 * MINUTE, from: LAN, to: OWNER_ON_SOLANA, token: SOL, amount: "1.2" },
   { ago: 6 * DAY + 300 * MINUTE, from: OWNER, to: DAD, token: ETH_BASE, amount: "0.05" },
   { ago: 8 * DAY + 90 * MINUTE, from: DAD, to: OWNER, nft: exampleNfts.ROUND, amount: "1" },
   { ago: 8 * DAY + 95 * MINUTE, from: DAD, to: OWNER, nft: exampleNfts.STAR, amount: "1" },
@@ -102,7 +112,7 @@ const PAST: readonly (Pick<Transfer, "from" | "to"> & { ago: number; amount: str
   { ago: 60 * DAY, from: zeroAddress, to: OWNER, nft: exampleNfts.GARLIC, amount: "1" },
 ];
 
-const FEES: Partial<Record<NetworkId, string>> = { 1: "0.000093", 8453: "0.0000021", 42161: "0.0000034", 10: "0.0000004" };
+const FEES: Partial<Record<NetworkId, string>> = { 1: "0.000093", 8453: "0.0000021", 42161: "0.0000034", 10: "0.0000004", solana: "0.0000063" };
 const TOLL_PERCENT = 5n;
 
 export function createExampleWallet(landingDelay = 2_500): ExampleWallet {
@@ -113,13 +123,13 @@ export function createExampleWallet(landingDelay = 2_500): ExampleWallet {
   /** What other people hold. Mai starts with a little, so that "before" is not zero. */
   const received = new Map<string, bigint>([[`${tokenKey(USDC_BASE)}>${MAI}`, parseUnits("75", 6)]]);
   const request = createStore<TransferDraft | null>(null);
-  const outcomes = new Map<Hash, { draft: TransferDraft; answer: Answer }>();
+  const outcomes = new Map<TransactionId, { draft: TransferDraft; answer: Answer }>();
   let settle: { approve(answer: Answer): void; decline(): void } | null = null;
   let count = 0;
 
-  const tokens = () => ({
+  const tokens = (networks: readonly NetworkId[]) => ({
     tokens: HOLDINGS.map((held) => ({ ...held, balance: owned.get(tokenKey(held))! })).filter(
-      (held) => held.balance > 0n,
+      (held) => held.balance > 0n && networks.includes(held.chainId),
     ),
     unavailable: [],
   });
@@ -129,9 +139,9 @@ export function createExampleWallet(landingDelay = 2_500): ExampleWallet {
     const { decimals } = coinOf(sending.chainId);
     const isCoin = sending.address === null;
     const contracts = [STUBBORN_CONTRACT, ...HOLDINGS.flatMap((held) => held.address ?? []), ...HELD_NFTS.map(({ contract }) => contract)];
-    const isContract = contracts.some((contract) => isAddressEqual(contract, to));
+    const isContract = contracts.some((contract) => sameAddress(contract, to));
     const refused = isContract && (isCoin || draft.nft !== undefined);
-    const moved = refused || isAddressEqual(to, OWNER) ? 0n : amount;
+    const moved = refused || sameAddress(to, draft.from) ? 0n : amount;
     const arrives = sending.address === TOLL_BASE.address ? (moved * (100n - TOLL_PERCENT)) / 100n : moved;
     const sender = owned.get(assetKey(draft)) ?? 0n;
     const recipient = received.get(`${assetKey(draft)}>${to}`) ?? 0n;
@@ -147,33 +157,34 @@ export function createExampleWallet(landingDelay = 2_500): ExampleWallet {
 
   // The page is drawn on the server first, and has to come out the same in the browser.
   const now = Math.floor(Date.now() / MINUTE) * MINUTE;
-  const history = (): HistoryPage => ({
-    transfers: PAST.map(({ ago, amount, from, to, ...moved }, index): Transfer => {
-      const hash = keccak256(stringToHex(`example history ${index}`));
-      const base = { id: hash, hash, status: "confirmed", at: now - ago, from, to } as const;
-      if ("nft" in moved) {
-        return { ...base, amount: BigInt(amount), token: contractAsToken(moved.nft), nft: movedNft(moved.nft) };
-      }
-      return { ...base, amount: parseUnits(amount, moved.token.decimals), token: moved.token };
-    }),
+  const past = PAST.map(({ ago, amount, from, to, ...moved }, index): Transfer => {
+    const hash = keccak256(stringToHex(`example history ${index}`));
+    const base = { id: hash, hash, status: "confirmed", at: now - ago, from, to } as const;
+    if ("nft" in moved) {
+      return { ...base, amount: BigInt(amount), token: contractAsToken(moved.nft), nft: movedNft(moved.nft) };
+    }
+    return { ...base, amount: parseUnits(amount, moved.token.decimals), token: moved.token };
+  });
+  const pastOf = (wanted: (transfer: Transfer) => boolean): HistoryPage => ({
+    transfers: past.filter(wanted),
     completeSince: 0,
     next: null,
     unavailable: [],
   });
+  const history = (networks: readonly NetworkId[]) => pastOf(({ token }) => networks.includes(token.chainId));
+  const nftHistory = (one: NftRef) =>
+    pastOf((transfer) => {
+      const nft = nftIn(transfer);
+      return nft !== null && nftKey(nft) === nftKey(one);
+    });
 
-  const nfts = (): NftPage => ({
-    nfts: HELD_NFTS.map((held) => ({ ...held, balance: String(owned.get(nftKey(held))) })).filter(({ balance }) => balance !== "0"),
+  const nfts = (networks: readonly NetworkId[]): NftPage => ({
+    nfts: HELD_NFTS.map((held) => ({ ...held, balance: String(owned.get(nftKey(held))) })).filter(
+      ({ balance, chainId }) => balance !== "0" && networks.includes(chainId),
+    ),
     next: null,
     unavailable: [],
   });
-  const nftHistory = (one: NftRef): HistoryPage => {
-    const all = history();
-    const isThis = (transfer: Transfer) => {
-      const nft = nftIn(transfer);
-      return nft && nftKey(nft) === nftKey(one);
-    };
-    return { ...all, transfers: all.transfers.filter(isThis) };
-  };
 
   const deliver = (draft: TransferDraft) => {
     const { sender, recipient } = facts(draft);
@@ -183,12 +194,13 @@ export function createExampleWallet(landingDelay = 2_500): ExampleWallet {
 
   return {
     kind: "example",
-    name: "Example wallet",
+    names: { evm: "Example wallet", solana: "Example wallet" },
+    accounts: { evm: OWNER, solana: OWNER_ON_SOLANA },
     address: OWNER,
     ready: { tokens, facts, history, nfts, nftHistory },
-    readTokens: async () => tokens(),
-    readHistory: async () => history(),
-    readNfts: async () => nfts(),
+    readTokens: async (networks) => tokens(networks),
+    readHistory: async (networks) => history(networks),
+    readNfts: async (networks) => nfts(networks),
     readNftHistory: async (nft) => nftHistory(nft),
     readFacts: async (draft) => facts(draft),
     async readSpendable(held) {
@@ -206,7 +218,7 @@ export function createExampleWallet(landingDelay = 2_500): ExampleWallet {
           approve(answer) {
             const hash = keccak256(stringToHex(`example ${++count}`));
             outcomes.set(hash, { draft, answer });
-            resolve(hash);
+            resolve({ hash });
           },
           decline: () => reject(new UserRejectedRequestError(new Error("Declined in the example wallet"))),
         };
@@ -219,7 +231,7 @@ export function createExampleWallet(landingDelay = 2_500): ExampleWallet {
       request.set(() => null);
     },
 
-    async waitForLanding(_chainId, { hash }, { signal }): Promise<Landing> {
+    async waitForLanding({ hash }, { signal }): Promise<Landing> {
       await new Promise<void>((resolve, reject) => {
         const timer = setTimeout(resolve, landingDelay);
         signal.addEventListener("abort", () => (clearTimeout(timer), reject(signal.reason)), { once: true });
@@ -227,8 +239,9 @@ export function createExampleWallet(landingDelay = 2_500): ExampleWallet {
       const { draft, answer } = outcomes.get(hash)!;
       if (answer === "cancel") return { status: "cancelled", hash };
       if (answer === "fail") return { status: "failed", hash };
+      if (answer === "expire") return { status: "expired", hash };
       deliver(draft);
-      return { status: "confirmed", hash: answer === "speed-up" ? keccak256(hash) : hash };
+      return { status: "confirmed", hash: answer === "speed-up" ? keccak256(stringToHex(hash)) : hash };
     },
   };
 }

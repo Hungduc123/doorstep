@@ -1,9 +1,10 @@
 import type { Address } from "viem";
 import { describe, expect, it } from "vitest";
-import { differences, findLookAlike, inGroups, readAddress } from "@/wallet/address";
+import { differences, findLookAlike, inGroups, isNobody, readAddress, sameAddress, type SolanaAddress, toAddress } from "@/wallet/address";
 
 const mai: Address = "0x9f91DA9b434813122606F5E8961296a80622dA61";
 const known = [{ name: "Mai", address: mai }];
+const lan = "DNRbnb47E95rS3MxioThHTzBFyaAgpYwyFBG7YzhmSGU" as SolanaAddress;
 
 describe("readAddress", () => {
   it("accepts an address in any capitals that make sense", () => {
@@ -24,6 +25,37 @@ describe("readAddress", () => {
   });
 });
 
+describe("an address on Solana", () => {
+  it("is read as it is, because capitals are a part of it", () => {
+    expect(readAddress(` ${lan} `)).toEqual({ ok: true, address: lan });
+    expect(sameAddress(lan, lan.toLowerCase() as SolanaAddress)).toBe(false);
+    expect(sameAddress(mai, mai.toLowerCase() as Address)).toBe(true);
+  });
+
+  it("is not good on the other networks, and the other way around", () => {
+    expect(readAddress(lan, "solana")).toEqual({ ok: true, address: lan });
+    expect(readAddress(lan, "evm")).toEqual({ ok: false, problem: "other-kind", kind: "solana" });
+    expect(readAddress(mai, "solana")).toEqual({ ok: false, problem: "other-kind", kind: "evm" });
+  });
+
+  it("is not whole when a part is missing", () => {
+    expect(readAddress(lan.slice(0, 30), "solana")).toEqual({ ok: false, problem: "length", characters: 30 });
+    expect(readAddress(lan.slice(0, 30), "evm")).toEqual({ ok: false, problem: "not-an-address" });
+    expect(readAddress(`${lan.slice(0, -1)}0`, "solana")).toEqual({ ok: false, problem: "not-an-address" });
+  });
+
+  it("can be nobody's", () => {
+    expect(isNobody("11111111111111111111111111111111" as SolanaAddress)).toBe(true);
+    expect(isNobody(lan)).toBe(false);
+  });
+});
+
+it("reads what a program wrote, and nothing else", () => {
+  expect(toAddress(mai.toLowerCase())).toBe(mai);
+  expect(toAddress(lan)).toBe(lan);
+  for (const nonsense of [null, 7, "", "0x12", "hello", lan.slice(1, 30)]) expect(toAddress(nonsense)).toBeNull();
+});
+
 describe("findLookAlike", () => {
   const like = (start: number, end: number): Address => {
     const other = Array.from(mai.slice(2).toLowerCase(), (character) => (character === "0" ? "1" : "0"));
@@ -35,6 +67,21 @@ describe("findLookAlike", () => {
     expect(findLookAlike("0x9f91C721a4400Ac4C0096d506E352580da33dA61", known)).toBe(known[0]);
     expect(findLookAlike(like(4, 4), known)).toBe(known[0]);
     expect(findLookAlike(like(2, 4), known)).toBe(known[0]);
+  });
+
+  it("finds one on Solana, where a wrong capital is a wrong character", () => {
+    const people = [...known, { name: "Lan", address: lan }];
+    const fake = `${lan.slice(0, 4)}7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZR${lan.slice(-4)}` as SolanaAddress;
+    expect(findLookAlike(fake, people)).toBe(people[1]);
+    expect(findLookAlike(lan, people)).toBeUndefined();
+    expect(findLookAlike(lan.replace("DNR", "dnr") as SolanaAddress, [people[1]])).toBeUndefined();
+  });
+
+  it("compares addresses of different lengths from both ends", () => {
+    const shorter = `${lan.slice(0, 20)}${lan.slice(21)}` as SolanaAddress;
+    const differs = differences(shorter, lan);
+    expect(differs.slice(0, 20)).not.toContain(true);
+    expect(differs.slice(-20)).not.toContain(true);
   });
 
   it("leaves the real address and ordinary strangers alone", () => {
@@ -54,4 +101,5 @@ describe("findLookAlike", () => {
 it("splits an address into groups without losing a character", () => {
   expect(inGroups(mai)).toHaveLength(10);
   expect(`0x${inGroups(mai).join("")}`).toBe(mai);
+  expect(inGroups(lan).join("")).toBe(lan);
 });

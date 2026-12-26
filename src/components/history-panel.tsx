@@ -4,12 +4,12 @@ import { useHydrated } from "@/state/use-hydrated";
 import { problemOf } from "@/state/use-reading";
 import { formatAmount } from "@/wallet/amount";
 import { directionOf, type Transfer } from "@/wallet/history";
-import { networkById, networks } from "@/wallet/networks";
-import { Dropdown } from "./dropdown";
+import { namesOf, networkById } from "@/wallet/networks";
 import { Fold } from "./fold";
 import styles from "./history-panel.module.css";
-import { NetworkLine } from "./network-line";
+import { NothingInView } from "./nothing-in-view";
 import { Notice } from "./notice";
+import { PanelHead } from "./panel-head";
 import panel from "./panel.module.css";
 import { Party } from "./party";
 import { PickOne } from "./pick-one";
@@ -19,7 +19,6 @@ import line from "./token-line.module.css";
 import { TransferMark } from "./token-mark";
 import { STATUS } from "./words";
 
-const ALL = "all";
 const KINDS = [
   { value: "all", text: "All" },
   { value: "tokens", text: "Tokens" },
@@ -39,42 +38,48 @@ function dayName(at: number, now: Date): string {
   return daysAgo < 7 || date.getFullYear() === now.getFullYear() ? day.format(date) : oldDay.format(date);
 }
 
-/** Everything that came in and went out, on every network, with the newest first. */
+/** Everything that came in and went out, with the newest first. */
 export function HistoryPanel() {
-  const { history, bait: allBait, spam: allSpam, historyQuery } = useHouse();
+  const { history, bait: allBait, spam: allSpam, historyQuery, inView, network } = useHouse();
   const { data, error, isPending, isFetchingNextPage, hasNextPage, fetchNextPage, refetch } = historyQuery;
-  const [network, setNetwork] = useState(ALL);
   const [kind, setKind] = useState<Kind>("all");
   const hydrated = useHydrated();
 
-  if (!hydrated || (isPending && history.length === 0)) return <LoadingRows>Loading your history</LoadingRows>;
+  const head = (
+    <PanelHead>
+      <PickOne<Kind> label="What to show" value={kind} choices={KINDS} onChange={setKind} />
+    </PanelHead>
+  );
+  if (hydrated && inView.length === 0) {
+    return (
+      <section aria-label="History">
+        {head}
+        <NothingInView />
+      </section>
+    );
+  }
+  if (!hydrated || (isPending && history.length === 0)) {
+    return (
+      <section aria-label="History">
+        {head}
+        <LoadingRows>Loading your history</LoadingRows>
+      </section>
+    );
+  }
 
-  const isShown = ({ token, nft }: Transfer) =>
-    (network === ALL || String(token.chainId) === network) && (kind === "all" || (kind === "nfts") === Boolean(nft));
+  const isShown = ({ nft }: Transfer) => kind === "all" || (kind === "nfts") === Boolean(nft);
   const [shown, bait, spam] = [history, allBait, allSpam].map((list) => list.filter(isShown));
   const days = Map.groupBy(shown, ({ at }) => dayName(at, new Date()));
-  const missing = [...new Set(data?.pages.flatMap((page) => page.unavailable) ?? [])].map((id) => networkById(id).name);
+  const missing = [...new Set(data?.pages.flatMap((page) => page.unavailable) ?? [])];
 
   return (
     <section aria-label="History">
-      <div className={panel.head}>
-        <PickOne<Kind> label="What to show" value={kind} choices={KINDS} onChange={setKind} />
-        <Dropdown
-          label="Network"
-          className={panel.filter}
-          value={network}
-          onChange={setNetwork}
-          choices={[
-            { value: ALL, text: "All networks", content: "All networks" },
-            ...networks.map(({ id, name }) => ({ value: String(id), text: name, content: <NetworkLine id={id} name={name} /> })),
-          ]}
-        />
-      </div>
+      {head}
 
       {error && <ReadProblem what="Your history" problem={problemOf(error) ?? "unreachable"} onRetry={() => refetch()} />}
       {missing.length > 0 && (
         <>
-          <Notice level="note" title={`${missing.join(", ")} did not answer`}>
+          <Notice level="note" title={`${namesOf(missing)} did not answer`}>
             <p>Transfers there are missing from this list.</p>
           </Notice>
           <button type="button" className={`button-outline ${panel.again}`} onClick={() => refetch()}>
@@ -84,9 +89,9 @@ export function HistoryPanel() {
       )}
       {!error && shown.length === 0 && (
         <p className={panel.empty}>
-          {network === ALL && kind === "all"
-            ? "Nothing has come in or gone out yet."
-            : `No ${{ all: "transfers", tokens: "tokens", nfts: "NFTs" }[kind]}${network === ALL ? "" : ` on ${networks.find(({ id }) => String(id) === network)!.name}`} ${hasNextPage ? "in this part of your history" : "yet"}.`}
+          {kind === "all" && !hasNextPage
+            ? `Nothing has come in or gone out${network === null ? "" : ` on ${networkById(network).name}`} yet.`
+            : `No ${{ all: "transfers", tokens: "tokens", nfts: "NFTs" }[kind]}${network === null ? "" : ` on ${networkById(network).name}`} ${hasNextPage ? "in this part of your history" : "yet"}.`}
         </p>
       )}
 
@@ -137,9 +142,9 @@ const TransferRows = ({ transfers }: { transfers: readonly Transfer[] }) => (
 );
 
 function TransferRow({ transfer }: { transfer: Transfer }) {
-  const { open, transfer: picked, pickTransfer } = useHouse();
+  const { mine, transfer: picked, pickTransfer } = useHouse();
   const { token, nft, amount, status, at } = transfer;
-  const direction = directionOf(transfer, open.wallet.address);
+  const direction = directionOf(transfer, mine);
   const sign = status !== "confirmed" || direction === "to-yourself" ? "" : direction === "sent" ? "−" : "+";
 
   return (

@@ -3,7 +3,7 @@ import { useHouse } from "@/state/use-house";
 import { useHydrated } from "@/state/use-hydrated";
 import { findKnown, findLookAlike, isNobody, shortAddress } from "@/wallet/address";
 import { directionOf, otherSide, type Transfer } from "@/wallet/history";
-import { networkById } from "@/wallet/networks";
+import { explorerPage, isSolana, networkById } from "@/wallet/networks";
 import { nftIn, nftKey, shortId } from "@/wallet/nft";
 import { CopyButton } from "./copy-button";
 import { OutsideIcon } from "./icons";
@@ -20,14 +20,13 @@ const TITLE = { sent: "Sent", received: "Received", "to-yourself": "Sent to your
 
 /** One transfer from the history, with what you can do next. */
 export function TransferPanel() {
-  const { open, known, transfer, startSending, goTo } = useHouse();
+  const { open, mine, known, transfer, startSending, goTo } = useHouse();
   const hydrated = useHydrated();
   if (!hydrated || !transfer) return <p>Pick a transfer on the left to see more about it.</p>;
 
   const { token, status, at, hash } = transfer;
-  const owner = open.wallet.address;
-  const direction = directionOf(transfer, owner);
-  const person = otherSide(transfer, owner);
+  const direction = directionOf(transfer, mine);
+  const person = otherSide(transfer, mine);
   const lookAlike = findLookAlike(person, known);
   const name = findKnown(person, known)?.name;
   const nft = nftIn(transfer);
@@ -85,7 +84,7 @@ export function TransferPanel() {
         <Fact title="Transaction">
           <span className={styles.hash}>
             <code>{shortAddress(hash)}</code>
-            <CopyButton text={hash} label="Copy the transaction hash" />
+            <CopyButton text={hash} label={isSolana(token.chainId) ? "Copy the signature" : "Copy the transaction hash"} />
             {!open.example && <ExplorerLink sent={transfer} />}
           </span>
         </Fact>
@@ -117,11 +116,11 @@ function Fact({ title, children }: { title: string; children: ReactNode }) {
 }
 
 export function ExplorerLink({ sent, children }: { sent: Pick<Transfer, "hash"> & { token: Pick<Transfer["token"], "chainId"> }; children?: string }) {
-  const { name, url } = networkById(sent.token.chainId).blockExplorers.default;
+  const { name, url } = explorerPage(sent.token.chainId, { transaction: sent.hash });
   return (
     <a
       className={children ? undefined : "icon-button"}
-      href={`${url}/tx/${sent.hash}`}
+      href={url}
       target="_blank"
       rel="noreferrer"
       aria-label={children ? undefined : `Show on ${name}`}

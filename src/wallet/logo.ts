@@ -1,4 +1,4 @@
-import type { Address } from "viem";
+import type { Address } from "./address";
 import type { NetworkId } from "./networks";
 
 const ALCHEMY = "https://static.alchemyapi.io/images/";
@@ -13,6 +13,7 @@ const TRUST_WALLET_FOLDERS: Partial<Record<NetworkId, string>> = {
   42161: "arbitrum",
   10: "optimism",
   137: "polygon",
+  solana: "solana",
 };
 
 /** Repeats the address if it is one we accept, and drops everything else. */

@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { type Address, encodeFunctionData, erc721Abi, parseEther, parseGwei } from "viem";
 import { mainnet } from "viem/chains";
 import { expect, test } from "./fixtures";
-import { appKit, giveLantern, newPerson, onToken, ownerOf, signIn, stranger, usd, usdcOf } from "./person";
+import { appKit, connect, giveLantern, newPerson, onToken, ownerOf, signIn, stranger, usd, usdcOf } from "./person";
 import { chain, TestWallet } from "./test-wallet";
 import { LANTERNS } from "./world";
 
@@ -267,6 +267,39 @@ test("shows a real token, but does not send it unless the site allows that", asy
 
   await page.getByRole("button", { name: "Send ETH on Base Sepolia instead" }).click();
   await expect(page.getByLabel("Amount")).toBeVisible();
+});
+
+test("starts with the main networks, and remembers which ones somebody wants to see", async ({ page }) => {
+  await TestWallet.install(page, await newPerson());
+  await connect(page);
+  await appKit(page).getByRole("button", { name: "Sign", exact: true }).click();
+  await expect(row(page, "Ether on Ethereum")).toBeVisible();
+  await expect(usdcRow(page)).toHaveCount(0);
+
+  // Nothing can be sent from here yet, so this is the way to something that can.
+  await page.getByRole("button", { name: "Show the test networks" }).click();
+  await expect(usdcRow(page)).toBeVisible();
+
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(page.getByRole("switch", { name: "All", exact: true })).toBeChecked();
+  await page.getByRole("switch", { name: "Ethereum", exact: true }).uncheck();
+  await page.keyboard.press("Escape");
+  await expect(row(page, "Ether on Ethereum")).toHaveCount(0);
+
+  const network = page.getByRole("combobox", { name: "Network" });
+  await network.click();
+  await expect(page.getByRole("option", { name: "Ethereum", exact: true })).toHaveCount(0);
+  await page.getByRole("option", { name: "Base Sepolia" }).click();
+  await expect(network).toHaveAccessibleName("Network Base Sepolia");
+
+  const asked: string[] = [];
+  page.on("request", (request) => request.url().includes("/api/tokens") && asked.push(new URL(request.url()).searchParams.get("networks")!));
+  await page.reload();
+  await expect(usdcRow(page)).toBeVisible();
+  await expect(network).toHaveAccessibleName("Network Base Sepolia");
+  // The one that is hidden is not even asked about.
+  expect(asked[0].split(",")).toContain("84532");
+  expect(asked[0].split(",")).not.toContain("1");
 });
 
 test("points to test money when there is none", async ({ page }) => {

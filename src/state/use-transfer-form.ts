@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { findKnown, type KnownAddress, type SavedAddress } from "@/wallet/address";
 import { type AmountReading, formatAmount, readAmount } from "@/wallet/amount";
 import { exampleCases } from "@/wallet/example";
-import { canSendOn } from "@/wallet/networks";
+import { canSendOn, type Kind, kindOf } from "@/wallet/networks";
 import { contractAsToken, movedNft, type Nft, nftKey } from "@/wallet/nft";
 import { type RecipientReading, readRecipient } from "@/wallet/people";
 import { type ArrangedTokens, type Token, tokenKey } from "@/wallet/token";
@@ -26,6 +26,7 @@ const FIRST_EXAMPLE: Fields = { ...EMPTY, ...exampleCases[0] };
 export type TransferForm = ReturnType<typeof useTransferForm>;
 
 type Around = {
+  /** On the networks that are in view. */
   tokens: readonly Token[];
   nfts: readonly Nft[];
   /** What the list on the left shows, in the same order. */
@@ -50,19 +51,22 @@ export function useTransferForm({ wallet, example }: OpenWallet, { tokens, nfts,
   const isAboutToken = fields.nft === null;
   const token = useMemo(() => (isAboutToken ? pickedToken : nft && contractAsToken(nft)), [isAboutToken, nft, pickedToken]);
   const amount = readAmount(nft ? fields.count : fields.amount, token?.decimals ?? 18);
-  const to = readRecipient(fields.to, saved);
+  /** Decides which addresses make sense, and which of the two accounts pays. */
+  const kind = token ? kindOf(token.chainId) : "evm";
+  const from = wallet.accounts[kind];
+  const to = readRecipient(fields.to, saved, kind);
 
   const amountProblem = token && (nft ? explainCount(amount, token.balance) : explainAmount(amount, token));
-  const toProblem = explainAddress(to);
+  const toProblem = explainAddress(to, kind);
   const recipient = to.ok ? to.address : null;
   const value = amount.ok && !amountProblem ? amount.value : null;
 
   const draft = useMemo<TransferDraft | null>(
     () =>
-      token && recipient && value !== null
-        ? { from: wallet.address, to: recipient, token, amount: value, ...(nft && { nft: movedNft(nft) }) }
+      token && from && recipient && value !== null
+        ? { from, to: recipient, token, amount: value, ...(nft && { nft: movedNft(nft) }) }
         : null,
-    [nft, recipient, token, value, wallet.address],
+    [from, nft, recipient, token, value],
   );
 
   return {
@@ -80,9 +84,11 @@ export function useTransferForm({ wallet, example }: OpenWallet, { tokens, nfts,
     /** What the form sends. For an NFT it is the contract, which no list of tokens has. */
     token,
     nft,
+    kind,
     /** False if this copy of the app does not send on the token's network. */
     isOpen: token !== null && canSend(token),
     firstToSend,
+    canSend,
     recipient,
     recipientName: recipient ? findKnown(recipient, known)?.name : undefined,
     amountProblem,
@@ -115,7 +121,7 @@ function explainCount(reading: AmountReading, balance: bigint): string | null {
   return reading.value <= balance ? null : `You have ${formatAmount(balance, 0)} of these.`;
 }
 
-function explainAddress(reading: RecipientReading): string | null {
+function explainAddress(reading: RecipientReading, kind: Kind): string | null {
   if (reading.ok) return null;
   switch (reading.problem) {
     case "empty":
@@ -126,8 +132,14 @@ function explainAddress(reading: RecipientReading): string | null {
       return "Names like this do not work here yet. Enter the address itself.";
     case "not-an-address":
       return "An address starts with 0x, followed by digits and the letters a to f.";
+    case "other-kind":
+      return kind === "solana"
+        ? "This address starts with 0x, so it is not on Solana. What you send there would be lost."
+        : "This is a Solana address. It does not exist on this network.";
     case "length":
-      return `An address has 40 characters after 0x. This one has ${reading.characters}.`;
+      return kind === "solana"
+        ? `An address on Solana has 32 to 44 characters. This one has ${reading.characters}, or a character is wrong.`
+        : `An address has 40 characters after 0x. This one has ${reading.characters}.`;
     case "typo":
       return "At least one character in this address is wrong. Copy it again.";
   }

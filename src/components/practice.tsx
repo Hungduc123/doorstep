@@ -1,13 +1,14 @@
 import { useHouse } from "@/state/use-house";
 import { useStore } from "@/state/use-store";
 import { type Answer, exampleCases, type ExampleWallet } from "@/wallet/example";
+import { type Kind, kindOf } from "@/wallet/networks";
 import { Dropdown } from "./dropdown";
 import { CareIcon, CheckIcon, StopIcon } from "./icons";
 import styles from "./practice.module.css";
 
 /** Fills the form with a transfer that shows something. Only the example has this. */
 export function CaseMenu() {
-  const { form, sending } = useHouse();
+  const { form, sending, pickNetwork } = useHouse();
   const { token, amount, to } = form.fields;
   const current = exampleCases.findIndex((entry) => entry.token === token && entry.amount === amount && entry.to === to);
   return (
@@ -20,6 +21,7 @@ export function CaseMenu() {
         onChange={(value) => {
           const { token, amount, to } = exampleCases[Number(value)];
           sending.stop();
+          pickNetwork(null);
           form.change({ token, amount, to, saveAs: "" });
         }}
         choices={exampleCases.map(({ name, level }, index) => {
@@ -40,9 +42,11 @@ export function CaseMenu() {
   );
 }
 
-const AFTER_APPROVAL: { answer: Answer; label: string }[] = [
-  { answer: "speed-up", label: "Approve, then speed it up" },
-  { answer: "cancel", label: "Approve, then cancel it" },
+/** A transaction on Solana cannot be changed any more, but it can come too late. */
+const AFTER_APPROVAL: { answer: Answer; label: string; only?: Kind }[] = [
+  { answer: "speed-up", label: "Approve, then speed it up", only: "evm" },
+  { answer: "cancel", label: "Approve, then cancel it", only: "evm" },
+  { answer: "expire", label: "Approve, but too late", only: "solana" },
   { answer: "fail", label: "Approve, but the network fails it" },
 ];
 
@@ -62,7 +66,7 @@ export function PracticeWallet({ wallet }: { wallet: ExampleWallet }) {
         </button>
       </div>
       <ul>
-        {AFTER_APPROVAL.map(({ answer, label }) => (
+        {AFTER_APPROVAL.filter(({ only }) => !only || only === kindOf(request.token.chainId)).map(({ answer, label }) => (
           <li key={answer}>
             <button type="button" className="button-text" onClick={() => wallet.answer(answer)}>
               {label}

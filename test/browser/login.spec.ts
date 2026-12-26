@@ -9,7 +9,7 @@ test("lets somebody in who connects and signs", async ({ page, context }) => {
   await expect(page.getByText("These are the tiles of your address.")).toBeVisible();
   await appKit(page).getByRole("button", { name: "Sign", exact: true }).click();
   await expect(page).toHaveURL(/\/wallet$/);
-  await expect(page.getByText("Test Wallet")).toBeVisible();
+  await expect(page.getByRole("list", { name: "Your address" })).toContainText(`${me.address.slice(0, 6)}…${me.address.slice(-4)}`);
 
   const cookie = (await context.cookies()).find(({ name }) => name === "doorstep");
   expect(cookie).toMatchObject({ httpOnly: true, sameSite: "Lax" });

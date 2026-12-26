@@ -17,10 +17,10 @@ import {
 import type { Refusal, TransferFacts } from "./check";
 import { transferFee } from "./fee";
 import { cleanLabel } from "./token";
-import { toRequest, type TransferDraft } from "./transfer";
+import { toRequest, type EvmDraft } from "./transfer";
 
 /** Reads everything the check needs. Nothing here can move money. */
-export async function readFacts(client: PublicClient, draft: TransferDraft): Promise<TransferFacts> {
+export async function readFacts(client: PublicClient, draft: EvmDraft): Promise<TransferFacts> {
   const [trial, coins, code, transactions] = await Promise.all([
     tryTransfer(client, draft),
     client.getBalance({ address: draft.from }),
@@ -52,7 +52,7 @@ type Trial = Pick<TransferFacts, "refusal" | "source" | "sender"> & {
  * Runs the transfer on the network without signing it (eth_simulateV1) and reads
  * both balances afterwards. Not every network has this, so there is a plan B.
  */
-async function tryTransfer(client: PublicClient, draft: TransferDraft): Promise<Trial> {
+async function tryTransfer(client: PublicClient, draft: EvmDraft): Promise<Trial> {
   try {
     return draft.token.address === null
       ? await tryCoin(client, draft)
@@ -63,7 +63,7 @@ async function tryTransfer(client: PublicClient, draft: TransferDraft): Promise<
   }
 }
 
-async function tryToken(client: PublicClient, draft: TransferDraft, token: Address): Promise<Trial> {
+async function tryToken(client: PublicClient, draft: EvmDraft, token: Address): Promise<Trial> {
   const [sender, recipient] = [holdingOf(draft, draft.from), holdingOf(draft, draft.to)];
   const ask = ({ data }: Holding) => ({ account: draft.from, to: token, data });
   const [block] = await client.simulateBlocks({
@@ -82,7 +82,7 @@ async function tryToken(client: PublicClient, draft: TransferDraft, token: Addre
   };
 }
 
-async function tryCoin(client: PublicClient, draft: TransferDraft): Promise<Trial> {
+async function tryCoin(client: PublicClient, draft: EvmDraft): Promise<Trial> {
   const [[block], sender, recipient] = await Promise.all([
     client.simulateBlocks({ blocks: [{ calls: [{ account: draft.from, ...toRequest(draft) }] }] }),
     client.getBalance({ address: draft.from }),
@@ -98,7 +98,7 @@ async function tryCoin(client: PublicClient, draft: TransferDraft): Promise<Tria
   };
 }
 
-async function tryWithoutSimulation(client: PublicClient, draft: TransferDraft): Promise<Trial> {
+async function tryWithoutSimulation(client: PublicClient, draft: EvmDraft): Promise<Trial> {
   const request = { account: draft.from, ...toRequest(draft) };
   const [sender, recipient] = await Promise.all([
     readBalance(client, draft, draft.from),
@@ -115,7 +115,7 @@ async function tryWithoutSimulation(client: PublicClient, draft: TransferDraft):
   return { source: "worked-out", refusal: null, gas, ...afterTransfer(draft, sender, recipient, true) };
 }
 
-async function shortOfFunds(client: PublicClient, draft: TransferDraft): Promise<Trial> {
+async function shortOfFunds(client: PublicClient, draft: EvmDraft): Promise<Trial> {
   const [sender, recipient] = await Promise.all([
     readBalance(client, draft, draft.from),
     readBalance(client, draft, draft.to),
@@ -128,7 +128,7 @@ async function shortOfFunds(client: PublicClient, draft: TransferDraft): Promise
   };
 }
 
-function afterTransfer({ from, to, amount }: TransferDraft, sender: bigint, recipient: bigint, moves: boolean) {
+function afterTransfer({ from, to, amount }: EvmDraft, sender: bigint, recipient: bigint, moves: boolean) {
   const moved = moves && from.toLowerCase() !== to.toLowerCase() ? amount : 0n;
   return {
     sender: { before: sender, after: sender - moved },
@@ -136,7 +136,7 @@ function afterTransfer({ from, to, amount }: TransferDraft, sender: bigint, reci
   };
 }
 
-async function readBalance(client: PublicClient, draft: TransferDraft, owner: Address): Promise<bigint> {
+async function readBalance(client: PublicClient, draft: EvmDraft, owner: Address): Promise<bigint> {
   const { address } = draft.token;
   if (address === null) return client.getBalance({ address: owner });
   const { data, read } = holdingOf(draft, owner);
@@ -150,7 +150,7 @@ async function readBalance(client: PublicClient, draft: TransferDraft, owner: Ad
 /** The question how much somebody has of what moves, and how to read the answer. */
 type Holding = { data: Hex; read(answer: Hex | undefined): bigint };
 
-function holdingOf({ nft }: TransferDraft, owner: Address): Holding {
+function holdingOf({ nft }: EvmDraft, owner: Address): Holding {
   if (!nft) {
     return {
       data: encodeFunctionData({ abi: erc20Abi, functionName: "balanceOf", args: [owner] }),

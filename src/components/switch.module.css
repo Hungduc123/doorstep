@@ -26,6 +26,12 @@
   background-position: 21px 50%;
 }
 
+.switch[data-wide] {
+  display: flex;
+  flex-direction: row-reverse;
+  min-height: 48px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .switch input {
     transition: none;

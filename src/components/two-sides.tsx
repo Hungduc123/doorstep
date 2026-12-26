@@ -7,9 +7,10 @@ import { HouseProvider, useMakeHouse } from "@/state/use-house";
 import { Floor } from "./floor";
 import { Header } from "./header";
 import { BackIcon } from "./icons";
-import { Plate } from "./plate";
+import { OwnPlate, Plate } from "./plate";
 import { ROOM_IDS } from "./room-ids";
 import { rooms } from "./rooms";
+import { Settings } from "./settings";
 import { bareLook, lookFor } from "./tile";
 import styles from "./two-sides.module.css";
 
@@ -54,13 +55,16 @@ export function TwoSides({ open, base, children }: Props) {
         <a className="skip-link" href="#theirs">
           Skip to the right side
         </a>
-        <Header rooms={links}>{children}</Header>
+        <Header rooms={links} onSettings={() => house.setSettingsAreOpen(true)}>
+          {children}
+        </Header>
         <Landings open={open} />
+        <Settings />
 
         <main className={styles.sides}>
           <div className={`${styles.side} ${styles.mine}`} style={mark}>
             <Floor side="mine">
-              <Plate name={wallet.name} address={wallet.address} />
+              <OwnPlate accounts={wallet.accounts} />
             </Floor>
             <div className={styles.content}>
               <List />
@@ -70,7 +74,7 @@ export function TwoSides({ open, base, children }: Props) {
           <div id="theirs" className={`${styles.side} ${styles.theirs}`} style={theirLook}>
             <div className={styles.pinned}>
               <Floor side="theirs" key={owner?.address} laying={owner !== null && (laysFloor || house.form.touched)}>
-                {owner ? <Plate {...owner} full /> : <p className={styles.nobody}>{nobody(house)}</p>}
+                {owner ? <Plate {...owner} /> : <p className={styles.nobody}>{nobody(house)}</p>}
               </Floor>
               <div id="action" className={styles.content}>
                 <button type="button" id="back" className={styles.back} onClick={() => house.setSide("mine")}>

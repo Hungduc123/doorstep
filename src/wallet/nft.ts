@@ -1,5 +1,5 @@
-import { type Address, getAddress } from "viem";
-import { isNetworkId, isTestNetwork, type NetworkId } from "./networks";
+import { type Address, addressKey, toEvmAddress } from "./address";
+import { isTestNetwork, type NetworkId, readNetworkId } from "./networks";
 import type { Token } from "./token";
 
 /** What tells one NFT from every other. */
@@ -64,15 +64,15 @@ export type NftPage = {
 };
 
 export const collectionKey = ({ chainId, contract }: Pick<NftRef, "chainId" | "contract">) =>
-  `${chainId}:${contract.toLowerCase()}`;
+  `${chainId}:${addressKey(contract)}`;
 
 export const nftKey = (nft: NftRef) => `${collectionKey(nft)}:${nft.tokenId}`;
 
 export function readNftKey(text: string): NftRef | null {
   const [, chain, contract, tokenId] = /^(\d{1,10}):(0x[0-9a-f]{40}):(\d{1,78})$/i.exec(text) ?? [];
-  const chainId = Number(chain);
-  if (!contract || !isNetworkId(chainId)) return null;
-  return { chainId, contract: getAddress(contract.toLowerCase()), tokenId };
+  const chainId = readNetworkId(chain ?? "");
+  const address = toEvmAddress(contract);
+  return chainId && address ? { chainId, contract: address, tokenId } : null;
 }
 
 /** Some numbers have 78 digits. Nobody reads those, but both ends help to recognise one. */

@@ -1,5 +1,5 @@
-import { type Address, isAddressEqual } from "viem";
-import { type AddressReading, readAddress, type SavedAddress } from "./address";
+import { type Address, type AddressReading, kindOfAddress, readAddress, sameAddress, type SavedAddress } from "./address";
+import type { Kind } from "./networks";
 import type { SentTransfer } from "./sent";
 
 export const MAX_NAME = 24;
@@ -34,7 +34,7 @@ export function findPeople(saved: readonly SavedAddress[], text: string): SavedA
 /** The people somebody sent to last come first, and then everybody else by name. */
 export function peopleByUse(saved: readonly SavedAddress[], sent: readonly SentTransfer[]): SavedAddress[] {
   const lastSent = ({ address }: SavedAddress) =>
-    sent.reduce((latest, transfer) => (isAddressEqual(transfer.to, address) ? Math.max(latest, transfer.sentAt) : latest), 0);
+    sent.reduce((latest, transfer) => (sameAddress(transfer.to, address) ? Math.max(latest, transfer.sentAt) : latest), 0);
   return saved
     .map((person) => ({ person, at: lastSent(person) }))
     .sort((a, b) => b.at - a.at || byName(a.person, b.person))
@@ -43,20 +43,30 @@ export function peopleByUse(saved: readonly SavedAddress[], sent: readonly SentT
 
 export type NameProblem = "empty" | "taken";
 
-/** Two people with the same name are one mistake waiting to happen. */
+/**
+ * Two people with the same name are one mistake waiting to happen. One person can
+ * have two addresses, though: one that starts with 0x and one on Solana.
+ */
 export function readName(text: string, saved: readonly SavedAddress[], address: Address | null): { name: string } | { problem: NameProblem } {
   const name = text.replace(/\s+/g, " ").trim().slice(0, MAX_NAME);
   if (!name) return { problem: "empty" };
-  const isTaken = saved.some((other) => plain(other.name) === plain(name) && !(address && isAddressEqual(other.address, address)));
+  const isTaken = saved.some(
+    (other) =>
+      plain(other.name) === plain(name) &&
+      !(address && (sameAddress(other.address, address) || kindOfAddress(other.address) !== kindOfAddress(address))),
+  );
   return isTaken || TAKEN.includes(plain(name)) ? { problem: "taken" } : { name };
 }
 
 export type RecipientReading = AddressReading | { ok: false; problem: "no-such-name" };
 
-/** Reads the "To" field: an address, or the exact name of somebody who is saved. */
-export function readRecipient(text: string, saved: readonly SavedAddress[]): RecipientReading {
-  const reading = readAddress(text);
+/**
+ * Reads the "To" field: an address, or the exact name of somebody who is saved.
+ * Only addresses of this kind can receive anything on the network in question.
+ */
+export function readRecipient(text: string, saved: readonly SavedAddress[], kind: Kind): RecipientReading {
+  const reading = readAddress(text, kind);
   if (reading.ok || reading.problem !== "not-an-address" || /^0x/i.test(text.trim())) return reading;
-  const person = saved.find(({ name }) => plain(name) === plain(text));
+  const person = saved.find(({ name, address }) => plain(name) === plain(text) && kindOfAddress(address) === kind);
   return person ? { ok: true, address: person.address } : { ok: false, problem: "no-such-name" };
 }

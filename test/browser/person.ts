@@ -51,7 +51,15 @@ export async function connect(page: Page) {
   await appKit(page).getByText("Test Wallet").click();
 }
 
+/** Test networks are hidden until somebody switches them on in the settings. */
+export const showNetwork = (page: Page, id: string) =>
+  page.addInitScript((shown) => {
+    const saved = JSON.parse(localStorage.getItem("doorstep.networks") ?? "{}") as Record<string, boolean>;
+    localStorage.setItem("doorstep.networks", JSON.stringify({ ...saved, [shown]: true }));
+  }, id);
+
 export async function signIn(page: Page) {
+  await showNetwork(page, "84532");
   await connect(page);
   await appKit(page).getByRole("button", { name: "Sign", exact: true }).click();
   await expect(page).toHaveURL(/\/wallet$/);

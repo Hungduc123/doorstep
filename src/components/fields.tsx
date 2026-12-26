@@ -1,6 +1,7 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { formatUnits } from "viem";
 import { useHouse } from "@/state/use-house";
+import { kindOfAddress } from "@/wallet/address";
 import type { Fields } from "@/state/use-transfer-form";
 import { findPeople, MAX_NAME, peopleByUse, plain, readName } from "@/wallet/people";
 import { type Token, tokenKey } from "@/wallet/token";
@@ -70,21 +71,29 @@ export function AmountField({ token, attempted, onChange }: { token: Token; atte
 
 const MAX_FOUND = 6;
 
+/** Names are never this long. Until then it could still become one, unless it starts like an address of Ethereum. */
+const isAddressText = (text: string) => /^\s*0/.test(text) || text.trim().length > MAX_NAME;
+/** From here on it should be a whole address, so a mistake in it is worth showing. */
+const WHOLE = { evm: 42, solana: 44 };
+const EXAMPLE = { evm: "0x…", solana: "An address on Solana" };
+
 /**
  * Takes an address, or the name of somebody who is saved. The address book has
  * all of them, but with hundreds it is faster to type two letters.
  */
 export function RecipientField({ attempted, onChange }: { attempted: boolean; onChange: Change }) {
-  const { saved, sentHere, form } = useHouse();
-  const { fields, recipient, recipientName, toProblem } = form;
+  const { saved: everybody, sentHere, form } = useHouse();
+  const { fields, kind, recipient, recipientName, toProblem } = form;
+  // Nobody can get anything with an address of the other kind.
+  const saved = everybody.filter(({ address }) => kindOfAddress(address) === kind);
   const [left, setLeft] = useState(false);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
 
-  const isName = fields.to !== "" && !/^0/.test(fields.to);
+  const isName = fields.to !== "" && !isAddressText(fields.to);
   const found = open && isName ? findPeople(saved, fields.to).slice(0, MAX_FOUND) : [];
   const isOpen = found.length > 0;
-  const visible = toProblem !== null && !isOpen && (attempted || ((left || fields.to.trim().length >= 42) && fields.to !== ""));
+  const visible = toProblem !== null && !isOpen && (attempted || ((left || fields.to.trim().length >= WHOLE[kind]) && fields.to !== ""));
 
   const choose = (to: string) => {
     setOpen(false);
@@ -115,7 +124,7 @@ export function RecipientField({ attempted, onChange }: { attempted: boolean; on
             className={styles.to}
             data-address={!isName || undefined}
             rows={1}
-            placeholder={saved.length > 0 ? "0x… or a name" : "0x…"}
+            placeholder={`${EXAMPLE[kind]}${saved.length > 0 ? " or a name" : ""}`}
             autoComplete="off"
             autoCapitalize="off"
             autoCorrect="off"
@@ -131,7 +140,7 @@ export function RecipientField({ attempted, onChange }: { attempted: boolean; on
             onChange={({ target }) => {
               // An address can come with spaces and line breaks in it. A name keeps its spaces.
               const text = target.value.replace(/\n/g, "");
-              onChange({ to: /^\s*0/.test(text) ? text.replace(/\s+/g, "") : text });
+              onChange({ to: isAddressText(text) ? text.replace(/\s+/g, "") : text });
               setOpen(true);
               setActive(0);
             }}
@@ -189,7 +198,7 @@ export function RecipientField({ attempted, onChange }: { attempted: boolean; on
             value={fields.saveAs}
             onChange={(event) => onChange({ saveAs: event.target.value })}
           />
-          {fields.saveAs.trim() && "problem" in readName(fields.saveAs, saved, null) && (
+          {fields.saveAs.trim() && "problem" in readName(fields.saveAs, everybody, recipient) && (
             <p className={styles.help}>Somebody else has this name already, so it will not be saved.</p>
           )}
         </div>

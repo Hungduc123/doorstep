@@ -1,6 +1,8 @@
 import type { SavedAddress } from "@/wallet/address";
 import { createExampleWallet, exampleAddresses, type ExampleWallet } from "@/wallet/example";
+import type { Kind, NetworkId } from "@/wallet/networks";
 import type { SentTransfer } from "@/wallet/sent";
+import type { NetworkChoice } from "@/wallet/shown";
 import type { Wallet } from "@/wallet/source";
 import { createStore, type Store } from "@/wallet/store";
 
@@ -11,11 +13,17 @@ export type OpenWallet = {
   example: ExampleWallet | null;
   addresses: Store<SavedAddress[]>;
   sent: Store<SentTransfer[]>;
+  /** Which networks are shown at all. */
+  networks: Store<NetworkChoice>;
+  /** The one that somebody looks at, or null for all of them. */
+  network: Store<NetworkId | null>;
   /**
-   * Set while the wallet itself is locked, or on another account. Reading still
-   * works then, because the session knows whose tokens to show. Signing does not.
+   * Set for an account while its wallet is locked, or on another account. Reading
+   * still works then, because the session knows whose tokens to show. Signing does not.
    */
-  reconnect: (() => void) | null;
+  reconnect: Partial<Record<Kind, () => void>>;
+  /** Null for the example, which has both. */
+  accounts: { add(kind: Kind): void; remove(kind: Kind): void } | null;
 };
 
 const wallet = createExampleWallet();
@@ -25,5 +33,8 @@ export const exampleWallet: OpenWallet = {
   example: wallet,
   addresses: createStore(exampleAddresses),
   sent: createStore<SentTransfer[]>([]),
-  reconnect: null,
+  networks: createStore<NetworkChoice>({}),
+  network: createStore<NetworkId | null>(null),
+  reconnect: {},
+  accounts: null,
 };

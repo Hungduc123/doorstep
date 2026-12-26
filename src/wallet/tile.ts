@@ -1,4 +1,5 @@
-import { type Address, hexToBytes, keccak256 } from "viem";
+import { hexToBytes, keccak256, stringToBytes } from "viem";
+import { type Address, isEvm } from "./address";
 
 /**
  * Every address gets its own cement floor tile (gạch bông).
@@ -229,7 +230,7 @@ export const BARE_TILE: Tile = {
 };
 
 export function tileFor(address: Address): Tile {
-  const bytes = hexToBytes(keccak256(address.toLowerCase() as Address));
+  const bytes = hexToBytes(keccak256(isEvm(address) ? (address.toLowerCase() as typeof address) : stringToBytes(address)));
   let next = 0;
   const pick = <T,>(options: readonly T[]) => options[bytes[next++] % options.length];
 

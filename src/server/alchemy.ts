@@ -1,8 +1,5 @@
 import "server-only";
-import { type Address, getAddress, isAddress, zeroAddress } from "viem";
-import { readLogo, trustWalletLogo } from "@/wallet/logo";
-import { coinOf, type NetworkId, networks } from "@/wallet/networks";
-import { cleanLabel, type Token, type TokenList } from "@/wallet/token";
+import { type EvmId, type NetworkId, networks, type SolanaId } from "@/wallet/networks";
 import type { RpcCall } from "./rpc-policy";
 
 /**
@@ -10,19 +7,27 @@ import type { RpcCall } from "./rpc-policy";
  * anything that repeats a request address (such as an error message), must
  * never leave this file.
  */
-const SLUGS: Record<NetworkId, string> = {
+export const SLUGS: Record<NetworkId, string> = {
   1: "eth-mainnet",
   8453: "base-mainnet",
   42161: "arb-mainnet",
   10: "opt-mainnet",
   137: "matic-mainnet",
+  4663: "robinhood-mainnet",
+  solana: "solana-mainnet",
   11155111: "eth-sepolia",
   84532: "base-sepolia",
+  421614: "arb-sepolia",
+  11155420: "opt-sepolia",
+  // The answers call it this, whichever of its two names was asked for.
+  80002: "matic-amoy",
+  46630: "robinhood-testnet",
+  "solana-devnet": "solana-devnet",
 };
 
+export const networkFrom = (slug: string | undefined) => networks.find((network) => SLUGS[network.id] === slug)?.id;
+
 const TIMEOUT = 15_000;
-const MAX_PAGES = 5;
-const MAX_NETWORKS_PER_REQUEST = 5;
 
 export type AlchemyProblem = "missing-key" | "bad-key" | "busy" | "refused" | "unreachable";
 
@@ -43,13 +48,17 @@ const dataUrl = () => `${process.env.ALCHEMY_DATA_URL ?? "https://api.g.alchemy.
 const rpcUrl = (network: NetworkId) =>
   `${(process.env.ALCHEMY_RPC_URL ?? "https://{network}.g.alchemy.com/v2").replace("{network}", SLUGS[network])}/${key()}`;
 
-const nftUrl = (network: NetworkId) =>
+const nftUrl = (network: EvmId) =>
   `${(process.env.ALCHEMY_NFT_URL ?? "https://{network}.g.alchemy.com/nft/v3").replace("{network}", SLUGS[network])}/${key()}`;
 
 const post = (url: string, body: unknown) =>
   read(url, { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify(body) });
 
-async function read(url: string, request: RequestInit): Promise<unknown> {
+export const askData = (body: unknown) => post(`${dataUrl()}/assets/tokens/by-address`, body);
+
+const read = async (url: string, request: RequestInit): Promise<unknown> => JSON.parse(await readText(url, request));
+
+async function readText(url: string, request: RequestInit): Promise<string> {
   let response: Response;
   try {
     response = await fetch(url, {
@@ -57,7 +66,7 @@ async function read(url: string, request: RequestInit): Promise<unknown> {
       signal: AbortSignal.timeout(TIMEOUT),
       cache: "no-store",
     });
-    if (response.ok) return await response.json();
+    if (response.ok) return await response.text();
   } catch {
     throw new AlchemyError("unreachable");
   }
@@ -66,7 +75,7 @@ async function read(url: string, request: RequestInit): Promise<unknown> {
   throw new AlchemyError(response.status < 500 ? "refused" : "unreachable");
 }
 
-export async function askNetwork(network: NetworkId, body: RpcCall | RpcCall[]): Promise<unknown> {
+export async function askNetwork(network: EvmId, body: RpcCall | RpcCall[]): Promise<unknown> {
   const url = rpcUrl(network);
   if (!Array.isArray(body)) return askOne(url, body);
   const trials = body.filter(isTrialRun);
@@ -78,8 +87,22 @@ export async function askNetwork(network: NetworkId, body: RpcCall | RpcCall[]):
   return Array.isArray(answers) ? [...answers, ...trialAnswers] : answers;
 }
 
+/**
+ * Solana answers with whole numbers that can be larger than JavaScript reads
+ * from JSON. So the browser gets the answer as it is, letter by letter.
+ */
+export const passToSolana = (network: SolanaId, call: RpcCall): Promise<string> =>
+  readText(rpcUrl(network), { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify(call) });
+
+/** For the server's own questions. */
+export async function askSolana<T>(network: SolanaId, method: string, params: unknown[]): Promise<T> {
+  const answer = (await whenNotBusy(() => post(rpcUrl(network), { jsonrpc: "2.0", id: 1, method, params }))) as { result?: T };
+  if (answer.result === undefined) throw new AlchemyError("refused");
+  return answer.result;
+}
+
 export async function askNfts(
-  network: NetworkId,
+  network: EvmId,
   method: "getNFTsForOwner" | "getNFTMetadataBatch",
   { query, body }: { query?: Record<string, string>; body?: unknown },
 ): Promise<unknown> {
@@ -108,7 +131,7 @@ export async function whenNotBusy<T>(ask: () => Promise<T>): Promise<T> {
 }
 
 const isTrialRun = (call: RpcCall) => call.method === "eth_simulateV1";
-const isRefusal = (error: unknown) => error instanceof AlchemyError && error.problem === "refused";
+export const isRefusal = (error: unknown) => error instanceof AlchemyError && error.problem === "refused";
 
 /**
  * Not every network and plan has trial runs. They travel alone, so that a
@@ -122,122 +145,4 @@ async function askOne(url: string, call: RpcCall): Promise<unknown> {
     if (!isRefusal(error) || !isTrialRun(call)) throw error;
     return { jsonrpc: "2.0", id: call.id, error: { code: -32601, message: "This network has no trial runs" } };
   }
-}
-
-type AlchemyToken = {
-  network: string;
-  tokenAddress: string | null;
-  tokenBalance: string | null;
-  tokenMetadata?: {
-    decimals?: number | null;
-    name?: string | null;
-    symbol?: string | null;
-    logo?: string | null;
-  } | null;
-  tokenPrices?: { currency: string; value: string }[] | null;
-  error?: string | null;
-};
-
-type AlchemyPage = {
-  data?: { tokens?: AlchemyToken[]; pageKey?: string | null };
-  error?: { partialErrors?: { network?: string }[] };
-};
-
-export async function readTokens(address: Address): Promise<TokenList> {
-  const ids = networks.map((network) => network.id);
-  const groups = Array.from({ length: Math.ceil(ids.length / MAX_NETWORKS_PER_REQUEST) }, (_, index) =>
-    ids.slice(index * MAX_NETWORKS_PER_REQUEST, (index + 1) * MAX_NETWORKS_PER_REQUEST),
-  );
-  return readAll(groups, (group) =>
-    readGroup(address, group).catch((error: unknown) => {
-      // Networks are switched on one by one in the Alchemy dashboard, and one that
-      // is off makes the whole request fail. The others may still have an answer.
-      if (!isRefusal(error) || group.length === 1) throw error;
-      return readAll(
-        group.map((id) => [id]),
-        (single) => readGroup(address, single),
-      );
-    }),
-  );
-}
-
-/** Any answer is better than none. Only if every group fails is there an error. */
-async function readAll(groups: NetworkId[][], read: (group: NetworkId[]) => Promise<TokenList>): Promise<TokenList> {
-  const results = await Promise.allSettled(groups.map(read));
-  if (results.every((result) => result.status === "rejected")) throw results[0].reason;
-  return {
-    tokens: results.flatMap((result) => (result.status === "fulfilled" ? result.value.tokens : [])),
-    unavailable: results.flatMap((result, index) =>
-      result.status === "fulfilled" ? result.value.unavailable : groups[index],
-    ),
-  };
-}
-
-async function readGroup(address: Address, ids: NetworkId[]): Promise<TokenList> {
-  const tokens = new Map<string, Token>();
-  const unavailable = new Set<NetworkId>();
-  let pageKey: string | undefined;
-
-  for (let page = 0; page < MAX_PAGES; page++) {
-    const answer = (await post(`${dataUrl()}/assets/tokens/by-address`, {
-      addresses: [{ address, networks: ids.map((id) => SLUGS[id]) }],
-      withMetadata: true,
-      withPrices: true,
-      includeNativeTokens: true,
-      includeErc20Tokens: true,
-      ...(pageKey ? { pageKey } : {}),
-    })) as AlchemyPage;
-
-    for (const { network } of answer.error?.partialErrors ?? []) {
-      const id = networkFrom(network);
-      if (id) unavailable.add(id);
-    }
-    for (const entry of answer.data?.tokens ?? []) {
-      const token = readToken(entry);
-      if (token) tokens.set(`${token.chainId}:${token.address}`, token);
-    }
-    pageKey = answer.data?.pageKey ?? undefined;
-    if (!pageKey) break;
-  }
-  return { tokens: [...tokens.values()], unavailable: [...unavailable] };
-}
-
-const networkFrom = (slug: string | undefined) => networks.find((network) => SLUGS[network.id] === slug)?.id;
-
-/** Turns one entry into a token, or null if it is empty or cannot be trusted. */
-export function readToken(entry: AlchemyToken): Token | null {
-  const chainId = networkFrom(entry.network);
-  if (!chainId || entry.error) return null;
-
-  const isCoin = entry.tokenAddress === null || entry.tokenAddress === zeroAddress;
-  if (!isCoin && !isAddress(entry.tokenAddress!, { strict: false })) return null;
-
-  const coin = coinOf(chainId);
-  const decimals = isCoin ? coin.decimals : entry.tokenMetadata?.decimals;
-  // Without decimals an amount could be wrong by a factor of a trillion.
-  if (typeof decimals !== "number" || !Number.isInteger(decimals) || decimals < 0 || decimals > 77) return null;
-
-  let balance: bigint;
-  try {
-    balance = BigInt(entry.tokenBalance ?? 0);
-  } catch {
-    return null;
-  }
-  if (balance <= 0n) return null;
-
-  const quoted = Number(entry.tokenPrices?.find((price) => price.currency.toLowerCase() === "usd")?.value ?? NaN);
-  const price = Number.isFinite(quoted) && quoted > 0 ? quoted : null;
-  const address = isCoin ? null : getAddress(entry.tokenAddress!);
-  // Without a price it is most likely spam, and nobody has a logo for that.
-  const listed = address && price ? trustWalletLogo(chainId, address) : null;
-  return {
-    chainId,
-    address,
-    symbol: isCoin ? coin.symbol : cleanLabel(entry.tokenMetadata?.symbol ?? "", 12) || "Unnamed",
-    name: isCoin ? coin.name : cleanLabel(entry.tokenMetadata?.name ?? "", 40) || "Unnamed token",
-    decimals,
-    balance,
-    price,
-    logo: address && (readLogo(entry.tokenMetadata?.logo) ?? listed),
-  };
 }

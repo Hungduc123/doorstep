@@ -1,10 +1,9 @@
-import { isAddressEqual } from "viem";
-import { findKnown, findLookAlike, isNobody, type KnownAddress } from "./address";
+import { findKnown, findLookAlike, isNobody, type KnownAddress, sameAddress } from "./address";
 import type { TransferDraft } from "./transfer";
 
 /** Why the network would refuse a transfer. */
 export type Refusal = {
-  kind: "balance" | "paused" | "blocked" | "receiver" | "no-reason" | "other";
+  kind: "balance" | "paused" | "blocked" | "receiver" | "too-little" | "leaves-too-little" | "no-reason" | "other";
   /** The contract's own words, when it gave any. */
   words?: string;
 };
@@ -15,9 +14,18 @@ export type TransferFacts = {
   /** "tried": balances come from a trial run. "worked-out": the network cannot do trial runs. */
   source: "tried" | "worked-out";
   sender: { before: bigint; after: bigint };
-  recipient: { before: bigint; after: bigint; isContract: boolean; isUsed: boolean };
+  recipient: {
+    before: bigint;
+    after: bigint;
+    isContract: boolean;
+    isUsed: boolean;
+    /** Set for an address that is no account of anybody, such as a program or a token itself. */
+    isNoWallet?: boolean;
+  };
   /** The most the network can charge, in its own coin. */
   fee: bigint;
+  /** On Solana somebody has to pay for the place where the recipient keeps a token. The network holds on to it. */
+  deposit?: bigint;
   /** The sender's balance of the network's own coin, which pays the fee. */
   coins: bigint;
 };
@@ -31,6 +39,7 @@ export type Finding =
   | { id: "no-money-for-fee"; level: "stop"; missing: bigint }
   | { id: "nobody-there"; level: "stop" }
   | { id: "token-contract"; level: "stop" }
+  | { id: "no-wallet"; level: "stop" }
   | { id: "look-alike"; level: "confirm"; known: KnownAddress }
   | { id: "less-arrives"; level: "confirm"; arrives: bigint }
   | { id: "contract"; level: "confirm" | "note" }
@@ -44,15 +53,16 @@ const LEVELS: readonly Level[] = ["stop", "confirm", "note"];
 export function judge(draft: TransferDraft, facts: TransferFacts, known: readonly KnownAddress[]): Finding[] {
   const { from, to, token, amount } = draft;
   const findings: Finding[] = [];
-  const toYourself = isAddressEqual(from, to);
+  const toYourself = sameAddress(from, to);
   const isCoin = token.address === null;
   const saved = findKnown(to, known);
   const lookAlike = findLookAlike(to, known);
 
   if (isNobody(to)) findings.push({ id: "nobody-there", level: "stop" });
-  if (token.address && isAddressEqual(token.address, to)) findings.push({ id: "token-contract", level: "stop" });
+  if (token.address && sameAddress(token.address, to)) findings.push({ id: "token-contract", level: "stop" });
+  else if (facts.recipient.isNoWallet && !isNobody(to)) findings.push({ id: "no-wallet", level: "stop" });
 
-  const needed = facts.fee + (isCoin ? amount : 0n);
+  const needed = facts.fee + (facts.deposit ?? 0n) + (isCoin ? amount : 0n);
   if (facts.refusal) {
     findings.push({ id: "refused", level: "stop", refusal: facts.refusal });
   } else {

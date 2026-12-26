@@ -1,8 +1,7 @@
 import type { ComponentType } from "react";
 import type { House } from "@/state/use-house";
-import { findKnown, isNobody } from "@/wallet/address";
+import { type Address, findKnown, isNobody } from "@/wallet/address";
 import { otherSide } from "@/wallet/history";
-import type { Address } from "viem";
 import { HistoryPanel } from "./history-panel";
 import { NftPanel } from "./nft-panel";
 import { NftView } from "./nft-view";
@@ -60,7 +59,7 @@ export const rooms: Record<RoomId, Room> = {
     name: "History",
     List: HistoryPanel,
     Action: TransferPanel,
-    whose: (house) => nameFor(house, house.transfer && otherSide(house.transfer, house.open.wallet.address), "No name"),
+    whose: (house) => nameFor(house, house.transfer && otherSide(house.transfer, house.mine), "No name"),
     nobody: () => "Nobody yet",
     laysFloor: true,
   },

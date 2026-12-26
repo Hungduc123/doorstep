@@ -2,11 +2,12 @@ import { type Address, erc20Abi, erc721Abi, type Hex, isAddressEqual, toHex, zer
 import { type Chain, startChain } from "../support/chain";
 import { testLanterns, testUSD } from "../support/contracts";
 import { type Ask, startFakeAlchemy, TEST_KEY } from "../support/fake-alchemy";
+import { startDevnet } from "./devnet";
 
 /**
  * Everything around the app: a real EVM network on this machine that plays
- * Base Sepolia, and a stand-in for Alchemy that reads from it. The app itself is
- * the production build, with nothing in it replaced.
+ * Base Sepolia, and a stand-in for Alchemy that reads from it. Solana Devnet is a
+ * stand-in too. The app itself is the production build, with nothing in it replaced.
  */
 const ALCHEMY_PORT = 8622;
 export const CHAIN_PORT = 8621;
@@ -17,6 +18,9 @@ export const env = {
   ALCHEMY_RPC_URL: `http://127.0.0.1:${ALCHEMY_PORT}/rpc/{network}/v2`,
   ALCHEMY_NFT_URL: `http://127.0.0.1:${ALCHEMY_PORT}/nft/{network}/v3`,
   SESSION_SECRET: "a-secret-that-only-the-tests-use-0123456789",
+  // Set here, so that nothing depends on the .env.local of whoever runs the tests.
+  NEXT_PUBLIC_ALLOW_MAINNET: "false",
+  NEXT_PUBLIC_REOWN_PROJECT_ID: "",
   NEXT_TELEMETRY_DISABLED: "1",
 };
 
@@ -162,7 +166,9 @@ async function prepare(chain: Chain) {
           : { transfers: [] },
   });
 
+  const devnet = startDevnet();
   const passOn = async ({ network, body }: Ask) => {
+    if (network === "solana-devnet") return { body: await devnet(body) };
     if (Array.isArray(body) && (body as Call[])[0]?.method.startsWith("alchemy_")) {
       return { body: await Promise.all((body as Call[]).map((call) => answerItself(call, network))) };
     }

@@ -195,15 +195,89 @@ test("shows every token with its own logo and its network", async ({ page }) => 
 
 test("hides tokens under a cent, and remembers to show them", async ({ page }) => {
   const small = row(page, "POL on Polygon");
-  const show = page.getByRole("switch", { name: "Show under $0.01" });
+  const show = page.getByRole("switch", { name: "Show 2 worth less than $0.01" });
   await expect(small).toBeHidden();
-  await expect(page.getByText("2 tokens are worth less than $0.01 and not shown.")).toBeVisible();
   await show.check();
   await expect(small).toBeVisible();
   await page.reload();
   await expect(small).toBeVisible();
   await show.uncheck();
   await expect(small).toBeHidden();
+});
+
+const pickNetwork = async (page: Page, name: string) => {
+  await page.getByRole("combobox", { name: "Network" }).click();
+  await page.getByRole("option", { name, exact: true }).click();
+};
+
+test("shows one network at a time, in every room", async ({ page }) => {
+  await pickNetwork(page, "Solana");
+  const tokens = page.getByRole("region", { name: "Tokens" });
+  await expect(tokens.locator("li button")).toHaveCount(1);
+  await expect(tokens.getByText("$261.28").first()).toBeVisible();
+  // The form goes along. The address of Mai does not work there, so it is gone.
+  await expect(page.getByRole("group", { name: "Token to send" })).toContainText("Solana on Solana");
+  await expect(page.getByLabel("To", { exact: true })).toHaveValue("");
+
+  await goTo(page, "NFTs");
+  await expect(wall(page).getByText("does not show NFTs on Solana yet")).toBeVisible();
+  await goTo(page, "History");
+  const history = page.getByRole("region", { name: "History" });
+  await expect(history.locator("li button")).toHaveCount(1);
+  await expect(history.getByRole("button", { name: /^From Lan SOL on Solana \+1\.2/ })).toBeVisible();
+  await pickNetwork(page, "Polygon");
+  await goTo(page, "NFTs");
+  await expect(wall(page).getByText("You have no NFTs on Polygon.")).toBeVisible();
+
+  // Somebody who picks a person on Solana gets a token that can go there.
+  await goTo(page, "People");
+  await page.getByRole("button", { name: /^Lan / }).click();
+  await expect(page.getByRole("group", { name: "Token to send" })).toContainText("Solana on Solana");
+  await goTo(page, "Tokens");
+  await expect(page.getByRole("combobox", { name: "Network" })).toHaveAccessibleName("Network All networks");
+});
+
+test("sends SOL, which can come too late", async ({ page }) => {
+  await row(page, "Solana on Solana").click();
+  const book = page.getByRole("combobox", { name: "Address book" });
+  await book.click();
+  // Only somebody with an address on Solana can get it.
+  await expect(page.getByRole("option")).toHaveText([/^Lan /]);
+  await page.getByRole("option").click();
+  await page.getByLabel("Amount").fill("0.5");
+  await page.getByRole("button", { name: "Send 0.5 SOL to Lan" }).click();
+  await expect(page.getByRole("button", { name: "Approve, then speed it up" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Approve, but too late" }).click();
+  await expect(page.getByRole("heading", { name: "Too late" })).toBeVisible();
+  await expect(sendPanel(page).getByText("Nothing moved")).toBeVisible();
+  await expect(row(page, "Solana on Solana")).toHaveAccessibleName(/You have 1\.84/);
+});
+
+test("lets somebody choose which networks to see", async ({ page }) => {
+  await page.getByRole("combobox", { name: "Network" }).click();
+  await page.getByRole("option", { name: "Show or hide networks" }).click();
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await expect(settings.getByRole("switch", { checked: true })).toHaveCount(7);
+  await settings.getByRole("switch", { name: "Base", exact: true }).uncheck();
+  await settings.getByRole("switch", { name: "Base Sepolia" }).check();
+  await page.keyboard.press("Escape");
+  await expect(settings).toBeHidden();
+  await expect(row(page, "USD Coin on Base")).toHaveCount(0);
+  await expect(row(page, "Ether on Base Sepolia")).toBeVisible();
+
+  // With everything off there is still a way back.
+  await page.getByRole("button", { name: "Settings" }).click();
+  await settings.getByRole("switch", { name: "All", exact: true }).check();
+  for (const name of ["Ethereum", "Arbitrum One", "OP Mainnet", "Polygon", "Robinhood Chain", "Solana"]) {
+    await settings.getByRole("switch", { name, exact: true }).uncheck();
+  }
+  await settings.getByRole("switch", { name: "All", exact: true }).uncheck();
+  await settings.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByText("Every network is switched off.")).toBeVisible();
+  await page.getByRole("button", { name: "Choose networks" }).click();
+  await settings.getByRole("switch", { name: "Ethereum", exact: true }).check();
+  await page.keyboard.press("Escape");
+  await expect(row(page, "Ether on Ethereum")).toBeVisible();
 });
 
 const wall = (page: Page) => page.getByRole("region", { name: "NFTs" });
@@ -446,7 +520,7 @@ test("works on a phone, one side at a time", async ({ page }) => {
     for (const room of ["NFTs", "People", "History", "Tokens"]) {
       await goTo(page, room);
       await fits(room);
-      await page.locator("main li button").first().click();
+      await page.getByRole("region", { name: room }).locator("li button").first().click();
       await expect(sendPanel(page)).toBeVisible();
       await fits(`${room}, right side`);
     }
@@ -481,6 +555,13 @@ test("has no accessibility problems that a machine can find", async ({ page }) =
   }
   await page.getByRole("combobox", { name: "Try" }).click();
   expect(await scan(), "dropdown").toEqual([]);
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: "Settings" }).click();
+  expect(await scan(), "settings").toEqual([]);
+  await page.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("combobox", { name: "Network" }).click();
+  expect(await scan(), "networks").toEqual([]);
   await page.keyboard.press("Escape");
 
   await tryCase(page, "All is well");

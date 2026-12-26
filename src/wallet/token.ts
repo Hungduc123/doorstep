@@ -1,4 +1,5 @@
-import { type Address, formatUnits } from "viem";
+import { formatUnits } from "viem";
+import { type Address, addressKey } from "./address";
 import { isTestNetwork, type NetworkId } from "./networks";
 
 export type Token = {
@@ -37,7 +38,7 @@ export const fromJson = (json: TokenListJson): TokenList => ({
 });
 
 export const tokenKey = (token: Pick<Token, "chainId" | "address">) =>
-  `${token.chainId}:${token.address?.toLowerCase() ?? "coin"}`;
+  `${token.chainId}:${token.address ? addressKey(token.address) : "coin"}`;
 
 export function valueOf(token: Token): number | null {
   return token.price === null ? null : Number(formatUnits(token.balance, token.decimals)) * token.price;

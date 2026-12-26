@@ -7,10 +7,11 @@ import { useHouse } from "@/state/use-house";
 import type { TransferForm } from "@/state/use-transfer-form";
 import { shortAddress } from "@/wallet/address";
 import { strictestLevel } from "@/wallet/check";
-import { mainNetworksOpen, networkById } from "@/wallet/networks";
+import { isTestNetwork, mainNetworksOpen, networkById } from "@/wallet/networks";
 import { readName } from "@/wallet/people";
 import { addSent, saveAddress, sentTransfer } from "@/wallet/sent";
 import { sendTransfer } from "@/wallet/send";
+import { showNetworks, TEST_NETWORKS } from "@/wallet/shown";
 import { assetKey } from "@/wallet/transfer";
 import { CheckResult } from "./check-result";
 import { AmountField, RecipientField } from "./fields";
@@ -26,10 +27,11 @@ import { describeChanges, nameOfMoved } from "./words";
 /** Sends the token or NFT that is picked on the left to whoever is picked on the right. */
 export function SendPanel() {
   const { open, form, known, saved, sending, tokensQuery, placeCursor, dropNft, setSide } = useHouse();
-  const { wallet, addresses, sent, reconnect } = open;
+  const { wallet, addresses, sent } = open;
   useLayoutEffect(placeCursor);
   const { draft, token, nft, recipient, recipientName, fields } = form;
   const needsAmount = nft?.balance !== "1";
+  const reconnect = open.reconnect[form.kind];
   const { stage, setStage } = sending;
   const queryClient = useQueryClient();
   const formElement = useRef<HTMLFormElement>(null);
@@ -75,7 +77,7 @@ export function SendPanel() {
     if (level === "confirm" && !agreed) {
       return formElement.current?.querySelector<HTMLElement>('[name="agree"]')?.focus();
     }
-    const newName = readName(fields.saveAs, saved, null);
+    const newName = readName(fields.saveAs, saved, draft.to);
     await sendTransfer({
       wallet,
       draft,
@@ -89,8 +91,8 @@ export function SendPanel() {
         queryClient.setQueryData(["check", draftKey(draft)], next.latest.facts);
         setAgreedTo(null);
       },
-      onSent(hash) {
-        sent.set(addSent(sentTransfer(draft, hash, Date.now())));
+      onSent(signed) {
+        sent.set(addSent(sentTransfer(draft, signed, Date.now())));
         if (!recipientName && "name" in newName) addresses.set(saveAddress({ name: newName.name, address: draft.to }));
       },
     });
@@ -198,7 +200,7 @@ export function SendPanel() {
 }
 
 function ClosedNetwork() {
-  const { form, startSending } = useHouse();
+  const { open, shown, form, startSending } = useHouse();
   const { token, nft, firstToSend } = form;
   return (
     <div className={styles.closed}>
@@ -211,8 +213,12 @@ function ClosedNetwork() {
           <button type="button" className="button-outline" onClick={() => startSending({ token: firstToSend })}>
             Send {firstToSend.symbol} on {networkById(firstToSend.chainId).name} instead
           </button>
-        ) : (
+        ) : shown.some(isTestNetwork) ? (
           <Faucets />
+        ) : (
+          <button type="button" className="button-outline" onClick={() => open.networks.set(showNetworks(TEST_NETWORKS, true))}>
+            Show the test networks
+          </button>
         )}
       </Notice>
     </div>
@@ -220,8 +226,9 @@ function ClosedNetwork() {
 }
 
 function NothingToSend() {
-  const { form, tokensQuery } = useHouse();
+  const { form, tokensQuery, inView } = useHouse();
   if (form.fields.nft !== null) return <p>This NFT is not in your wallet any more.</p>;
+  if (inView.length === 0) return <p>Pick a network on the left that you have an account for.</p>;
   if (tokensQuery.isPending) return <p>Your tokens are loading.</p>;
   if (!tokensQuery.data) return <p>You can send as soon as your tokens have loaded.</p>;
   if (mainNetworksOpen) return <p>This wallet has nothing to send yet.</p>;
@@ -238,7 +245,11 @@ const Faucets = () => (
     Get free test ETH from the{" "}
     <a href="https://www.alchemy.com/faucets" target="_blank" rel="noreferrer">
       Alchemy faucets
-    </a>{" "}
-    to try it.
+    </a>
+    , or test SOL from the{" "}
+    <a href="https://faucet.solana.com" target="_blank" rel="noreferrer">
+      Solana faucet
+    </a>
+    , to try it.
   </p>
 );

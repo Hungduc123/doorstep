@@ -2,17 +2,18 @@
 
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
-import { type Address, isAddressEqual } from "viem";
-import type { KnownAddress } from "@/wallet/address";
+import { accountsIn, type Address, type KnownAddress, kindOfAddress } from "@/wallet/address";
 import { combineHistory, isBait, peopleSentTo, type Transfer } from "@/wallet/history";
+import { isSolana, type Kind, kindOf, type NetworkId } from "@/wallet/networks";
 import { arrangeNfts, type Nft, nftKey } from "@/wallet/nft";
 import { logoOf } from "@/icons";
 import { arrangeTokens, isSmall, type Token, tokenKey } from "@/wallet/token";
 import { showSmall } from "@/wallet/sent";
+import { shownNetworks } from "@/wallet/shown";
 import { ROOM_IDS, type RoomId } from "@/components/room-ids";
 import { YOU } from "@/components/words";
 import type { OpenWallet } from "./open-wallet";
-import { useHistory, useNfts, useTokens } from "./use-reading";
+import { useHistory, useNfts, useSeenHistory, useTokens } from "./use-reading";
 import { useSending } from "./use-sending";
 import { useStore } from "./use-store";
 import { useTransferForm } from "./use-transfer-form";
@@ -44,6 +45,8 @@ export function useHouse(): House {
 /** `base` is the address of the first room. The others are one level below it. */
 export function useMakeHouse(open: OpenWallet, base: string) {
   const { wallet, addresses, sent } = open;
+  const { accounts } = wallet;
+  const mine = useMemo(() => accountsIn(accounts), [accounts]);
   const path = usePathname();
   const pathOf = (id: RoomId) => (id === ROOM_IDS[0] ? base : `${base}/${id}`);
   const room = ROOM_IDS.find((id) => pathOf(id) === path) ?? ROOM_IDS[0];
@@ -51,11 +54,24 @@ export function useMakeHouse(open: OpenWallet, base: string) {
   const [side, setSide] = useState<"mine" | "theirs">("mine");
   const [picked, setPicked] = useState<string | null>(null);
   const [pickedNft, setPickedNft] = useState<string | null>(null);
+  const [settingsAreOpen, setSettingsAreOpen] = useState(false);
+
+  const choice = useStore(open.networks);
+  const pickedNetwork = useStore(open.network);
+  const shown = useMemo(() => shownNetworks(choice), [choice]);
+  /** The network that somebody looks at, or null for all that are shown. It can be hidden after it was picked. */
+  const network = pickedNetwork !== null && shown.includes(pickedNetwork) ? pickedNetwork : null;
+  /** The networks that can be read, because there is an account for them. */
+  const readable = useMemo(() => shown.filter((id) => accounts[kindOf(id)]), [accounts, shown]);
+  const inView = useMemo(() => (network === null ? readable : readable.filter((id) => id === network)), [network, readable]);
+  /** The kinds of accounts that would show more than there is now. */
+  const missingKinds = [...new Set((network === null ? shown : [network]).map(kindOf))].filter((kind) => !accounts[kind]);
 
   const saved = useStore(addresses);
   const sentHere = useStore(sent);
-  const tokensQuery = useTokens(wallet);
-  const tokens = tokensQuery.data?.tokens ?? NO_TOKENS;
+  const tokensQuery = useTokens(wallet, readable);
+  const allTokens = tokensQuery.data?.tokens ?? NO_TOKENS;
+  const tokens = useMemo(() => allTokens.filter(({ chainId }) => inView.includes(chainId)), [allTokens, inView]);
   const withSmall = useStore(showSmall);
   const listed = useMemo(() => {
     const all = arrangeTokens(tokens);
@@ -63,28 +79,35 @@ export function useMakeHouse(open: OpenWallet, base: string) {
     return { ...all, priced: withSmall ? all.priced : all.priced.filter((token) => !isSmall(token)), small };
   }, [tokens, withSmall]);
 
-  const nftsQuery = useNfts(wallet, room === "nfts");
+  const withNfts = useMemo(() => inView.filter((id) => !isSolana(id)), [inView]);
+  const nftsQuery = useNfts(wallet, withNfts, room === "nfts");
   const nfts = useMemo(() => arrangeNfts(nftsQuery.data?.pages ?? []), [nftsQuery.data]);
   const allNfts = useMemo(() => [...nfts.real, ...nfts.test, ...nfts.spam], [nfts]);
 
-  const historyQuery = useHistory(wallet, room === "history");
-  const transfers = useMemo(
-    () => combineHistory(historyQuery.data?.pages ?? [], sentHere, wallet.address, tokens),
-    [historyQuery.data, sentHere, tokens, wallet.address],
-  );
+  const historyQuery = useHistory(wallet, inView, room === "history");
+  const transfers = useMemo(() => {
+    const sentInView = sentHere.filter(({ token }) => inView.includes(token.chainId));
+    return combineHistory(historyQuery.data?.pages ?? [], sentInView, mine, allTokens);
+  }, [allTokens, historyQuery.data, inView, mine, sentHere]);
 
+  const seenHistory = useSeenHistory(wallet);
   const known = useMemo<KnownAddress[]>(() => {
-    const owner = wallet.address;
+    // Looking at one network must not make anybody a stranger that was known a moment ago.
+    const seen = [...transfers, ...seenHistory().flatMap((page) => page.transfers)];
     const sentTo = [
       ...sentHere.filter(({ status }) => status === "confirmed").map(({ to }) => to),
-      ...peopleSentTo(transfers, owner, (token) => logoOf(token) !== null),
+      ...peopleSentTo(seen, mine, (token) => logoOf(token) !== null),
     ];
-    return [{ name: YOU, address: owner }, ...saved, ...[...new Set(sentTo)].map((address) => ({ name: null, address }))];
-  }, [saved, sentHere, transfers, wallet.address]);
+    return [
+      ...mine.map((address) => ({ name: YOU, address })),
+      ...saved,
+      ...[...new Set(sentTo)].map((address) => ({ name: null, address })),
+    ];
+  }, [mine, saved, seenHistory, sentHere, transfers]);
   const [bait, spam, history] = useMemo(() => {
-    const kindOf = (transfer: Transfer) => (isBait(transfer, wallet.address, known) ? "bait" : transfer.nft?.isSpam ? "spam" : "real");
-    return ["bait", "spam", "real"].map((kind) => transfers.filter((transfer) => kindOf(transfer) === kind));
-  }, [known, transfers, wallet.address]);
+    const sortOf = (transfer: Transfer) => (isBait(transfer, mine, known) ? "bait" : transfer.nft?.isSpam ? "spam" : "real");
+    return ["bait", "spam", "real"].map((sort) => transfers.filter((transfer) => sortOf(transfer) === sort));
+  }, [known, mine, transfers]);
 
   const form = useTransferForm(open, { tokens, nfts: allNfts, listed, saved, known });
   const sending = useSending();
@@ -121,11 +144,31 @@ export function useMakeHouse(open: OpenWallet, base: string) {
     window.scrollTo({ top: 0 });
   };
 
+  /** Shows only what is on this network, or on all of them. */
+  const pickNetwork = (next: NetworkId | null) => {
+    open.network.set(() => next);
+    if (next === null || sending.draft || form.token?.chainId === next) return;
+    // The form goes on with the first token there. An amount of another one means nothing for it.
+    form.change({ nft: null, amount: "", ...(form.recipient && kindOf(next) !== form.kind && { to: "" }) });
+  };
+
+  /** Somebody on Solana cannot get what is on another network, and the other way around. */
+  const findTokenFor = (kind: Kind) => {
+    const { priced, test } = arrangeTokens(allTokens);
+    const fitting = [...priced, ...test].filter(({ chainId }) => kindOf(chainId) === kind);
+    return fitting.find(form.canSend) ?? fitting[0];
+  };
+
   /** Fills in one part of the form and shows it, with the cursor in the first field that is still empty. */
   const startSending = (part: { token?: Token; nft?: Nft; to?: Address }) => {
     setSide("theirs");
     if (sending.isInWallet) return;
-    const { token, nft, to = form.recipient } = part;
+    const { nft } = part;
+    const kindOfTo = part.to && kindOfAddress(part.to);
+    const token = part.token ?? (kindOfTo && kindOfTo !== form.kind ? findTokenFor(kindOfTo) : undefined);
+    if (token && !inView.includes(token.chainId)) open.network.set(() => null);
+    const nextKind = nft || token ? kindOf((nft ?? token)!.chainId) : form.kind;
+    const to = part.to ?? (nextKind === form.kind ? form.recipient : null);
     const isOther = token && form.token && tokenKey(token) !== tokenKey(form.token);
     const amount = isOther ? "" : form.fields.amount;
     sending.stop();
@@ -134,6 +177,7 @@ export function useMakeHouse(open: OpenWallet, base: string) {
       ...(token && { token: tokenKey(token), nft: null }),
       ...(nft && { nft: nftKey(nft), count: "1" }),
       ...(part.to && { to: part.to, saveAs: "" }),
+      ...(!to && nextKind !== form.kind && { to: "", saveAs: "" }),
     });
     if (nft) setPickedNft(nftKey(nft));
     nextField.current = to ? "amount" : "to";
@@ -146,6 +190,16 @@ export function useMakeHouse(open: OpenWallet, base: string) {
 
   return {
     open,
+    /** Every address of this wallet. */
+    mine,
+    shown,
+    network,
+    pickNetwork,
+    inView,
+    withNfts,
+    missingKinds,
+    settingsAreOpen,
+    setSettingsAreOpen,
     room,
     pathOf,
     goTo,
@@ -184,6 +238,5 @@ export function useMakeHouse(open: OpenWallet, base: string) {
     sending,
     startSending,
     placeCursor,
-    isYou: (address: Address) => isAddressEqual(address, wallet.address),
   };
 }

@@ -1,23 +1,26 @@
 import "server-only";
-import { type Address, getAddress, type Hash, isAddress, isHash, numberToHex } from "viem";
+import { type Hash, isHash, numberToHex } from "viem";
+import { type Accounts, type EvmAddress, type SolanaAddress, toEvmAddress } from "@/wallet/address";
 import type { HistoryPage, Transfer } from "@/wallet/history";
 import { readLogo } from "@/wallet/logo";
-import { coinOf, type NetworkId, networks } from "@/wallet/networks";
+import { coinOf, type EvmId, isSolana, type NetworkId, type SolanaId } from "@/wallet/networks";
 import { type Nft, type NftRef, shortId } from "@/wallet/nft";
 import { cleanLabel } from "@/wallet/token";
 import { AlchemyError, askNetwork, whenNotBusy } from "./alchemy";
 import { type Cursor, writeCursor } from "./cursor";
 import { describeNfts, readNumber } from "./nfts";
+import { readSolanaHistory } from "./solana";
 
 /** Per network and direction. */
 const PAGE_SIZE = 40;
 
 /** Transfers of the network's coin by a contract. Alchemy only has these for some networks. */
-const HAS_INTERNAL: readonly NetworkId[] = [1, 8453, 137];
+const HAS_INTERNAL: readonly EvmId[] = [1, 8453, 137, 4663];
 
-/** Every network has two lists: what left this address, and what came to it. Each is read page by page. */
-type List = `${NetworkId}:${"from" | "to"}`;
-export const HISTORY_LISTS = networks.flatMap(({ id }): List[] => [`${id}:from`, `${id}:to`]);
+/** A network has two lists: what left this address, and what came to it. Solana has both in one. */
+type List = `${EvmId}:${"from" | "to"}` | `${SolanaId}:all`;
+export const historyLists = (ids: readonly NetworkId[]): List[] =>
+  ids.flatMap((id): List[] => (isSolana(id) ? [`${id}:all`] : [`${id}:from`, `${id}:to`]));
 
 type AssetTransfer = {
   uniqueId: string;
@@ -41,9 +44,11 @@ type Metadata = { symbol?: string | null; decimals?: number | null; logo?: strin
  * anybody can put those in your history, and scammers do, to get an address in
  * there that looks like one you know.
  */
-export async function readHistory(address: Address, cursor: Cursor<List>): Promise<HistoryPage> {
-  const ids = networks.map(({ id }) => id).filter((id) => `${id}:from` in cursor || `${id}:to` in cursor);
-  const results = await Promise.allSettled(ids.map((id) => readNetwork(id, address, cursor)));
+export async function readHistory({ evm, solana }: Accounts, asked: readonly NetworkId[], cursor: Cursor<List>): Promise<HistoryPage> {
+  const ids = asked.filter((id) => historyLists([id]).some((list) => list in cursor));
+  const results = await Promise.allSettled(
+    ids.map((id) => (isSolana(id) ? readSolana(id, solana!, cursor) : readNetwork(id, evm!, cursor))),
+  );
   const failed = results.find((result) => result.status === "rejected");
   if (failed && results.every((result) => result.status === "rejected")) throw failed.reason;
 
@@ -58,12 +63,13 @@ export async function readHistory(address: Address, cursor: Cursor<List>): Promi
 }
 
 /** How one NFT came to this address, and how it left. */
-export async function readNftHistory(address: Address, { chainId, contract, tokenId }: NftRef): Promise<HistoryPage> {
+export async function readNftHistory({ evm }: Accounts, { chainId, contract, tokenId }: NftRef): Promise<HistoryPage> {
+  if (!evm || isSolana(chainId)) return { transfers: [], completeSince: 0, next: null, unavailable: [] };
   const answers = await ask<{ transfers: AssetTransfer[] }>(
     chainId,
     "alchemy_getAssetTransfers",
     (["from", "to"] as const).map((side) => ({
-      ...listOf(address, side),
+      ...listOf(evm, side),
       category: NFT_CATEGORIES,
       contractAddresses: [contract],
       maxCount: numberToHex(MAX_FROM_ONE_CONTRACT),
@@ -80,7 +86,7 @@ export async function readNftHistory(address: Address, { chainId, contract, toke
 const NFT_CATEGORIES = ["erc721", "erc1155"];
 const MAX_FROM_ONE_CONTRACT = 1_000;
 
-const listOf = (address: Address, side: "from" | "to") => ({
+const listOf = (address: EvmAddress, side: "from" | "to") => ({
   fromBlock: "0x0",
   toBlock: "latest",
   [`${side}Address`]: address,
@@ -89,7 +95,12 @@ const listOf = (address: Address, side: "from" | "to") => ({
   excludeZeroValue: true,
 });
 
-async function readNetwork(id: NetworkId, address: Address, cursor: Cursor<List>) {
+async function readSolana(id: SolanaId, address: SolanaAddress, cursor: Cursor<List>) {
+  const { next, ...page } = await readSolanaHistory(id, address, cursor[`${id}:all`]!);
+  return { ...page, next: (next ? { [`${id}:all`]: next } : {}) as Cursor<List> };
+}
+
+async function readNetwork(id: EvmId, address: EvmAddress, cursor: Cursor<List>) {
   const lists = (["from", "to"] as const).filter((side) => `${id}:${side}` in cursor);
   const answers = await ask<{ transfers: AssetTransfer[]; pageKey?: string }>(
     id,
@@ -118,7 +129,7 @@ async function readNetwork(id: NetworkId, address: Address, cursor: Cursor<List>
   return { transfers: await readTransfers(id, found), next, completeSince };
 }
 
-async function ask<T>(id: NetworkId, method: string, params: unknown[]): Promise<Answer<T>[]> {
+async function ask<T>(id: EvmId, method: string, params: unknown[]): Promise<Answer<T>[]> {
   const calls = params.map((param, index) => ({ jsonrpc: "2.0" as const, id: index, method, params: [param] }));
   const answers = (await whenNotBusy(() => askNetwork(id, calls))) as Answer<T>[];
   if (!Array.isArray(answers)) throw new AlchemyError("unreachable");
@@ -132,7 +143,7 @@ const remembered = new Map<string, Metadata>();
 const MAX_REMEMBERED = 5_000;
 const MAX_ASKED = 40;
 
-async function readMetadata(id: NetworkId, entries: AssetTransfer[]): Promise<(contract: Address) => Metadata> {
+async function readMetadata(id: EvmId, entries: AssetTransfer[]): Promise<(contract: string) => Metadata> {
   const keyOf = (contract: string) => `${id}:${contract.toLowerCase()}`;
   const contracts = new Set(entries.flatMap(({ category, rawContract }) => (category === "erc20" && rawContract?.address) || []));
   const unknown = [...contracts].filter((contract) => !remembered.has(keyOf(contract))).slice(0, MAX_ASKED);
@@ -145,7 +156,7 @@ async function readMetadata(id: NetworkId, entries: AssetTransfer[]): Promise<(c
   return (contract) => remembered.get(keyOf(contract)) ?? {};
 }
 
-async function readTransfers(id: NetworkId, entries: AssetTransfer[]): Promise<Transfer[]> {
+async function readTransfers(id: EvmId, entries: AssetTransfer[]): Promise<Transfer[]> {
   const nfts = entries.flatMap((entry) => nftsIn(entry).map(({ tokenId }) => ({ chainId: id, contract: contractOf(entry)!, tokenId })));
   const [aboutToken, aboutNft] = await Promise.all([readMetadata(id, entries), describeNfts(id, nfts)]);
   return entries.flatMap((entry) => {
@@ -162,16 +173,13 @@ type Base = Omit<Transfer, "amount" | "token" | "nft">;
 
 /** What every transfer has, or null if a part of it is missing. */
 function readBase(chainId: NetworkId, entry: AssetTransfer): Base | null {
-  const { uniqueId, hash, from, to } = entry;
-  const at = timeOf(entry);
-  if (!at || !to || !isHash(hash) || !isAddress(from, { strict: false }) || !isAddress(to, { strict: false })) return null;
-  return { id: `${chainId}:${uniqueId}`, hash: hash as Hash, status: "confirmed", at, from: getAddress(from), to: getAddress(to) };
+  const { uniqueId, hash } = entry;
+  const [at, from, to] = [timeOf(entry), toEvmAddress(entry.from), toEvmAddress(entry.to)];
+  if (!at || !from || !to || !isHash(hash)) return null;
+  return { id: `${chainId}:${uniqueId}`, hash: hash as Hash, status: "confirmed", at, from, to };
 }
 
-function contractOf({ rawContract }: AssetTransfer): Address | null {
-  const contract = rawContract?.address;
-  return contract && isAddress(contract, { strict: false }) ? getAddress(contract) : null;
-}
+const contractOf = ({ rawContract }: AssetTransfer) => toEvmAddress(rawContract?.address);
 
 /** Which NFTs moved, and how many of each. */
 function nftsIn(entry: AssetTransfer): { tokenId: string; amount: bigint }[] {
@@ -198,7 +206,7 @@ const readNftTransfers = (chainId: NetworkId, entry: AssetTransfer, base: Base, 
     };
   });
 
-function readToken(chainId: NetworkId, entry: AssetTransfer, about: (contract: Address) => Metadata): Transfer["token"] | null {
+function readToken(chainId: NetworkId, entry: AssetTransfer, about: (contract: string) => Metadata): Transfer["token"] | null {
   const { category, asset, rawContract } = entry;
   if (category !== "erc20") {
     const { symbol, decimals } = coinOf(chainId);

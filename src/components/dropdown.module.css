@@ -43,7 +43,7 @@
   top: calc(100% + 4px);
   right: 0;
   left: 0;
-  max-height: min(26rem, 60dvh);
+  max-height: min(30rem, max(14rem, var(--room, 60dvh)));
   overflow-y: auto;
   overscroll-behavior: contain;
   border: 1.5px solid var(--ink);

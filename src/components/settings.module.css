@@ -1,0 +1,107 @@
+.dialog {
+  width: min(680px, 100vw - 2 * var(--edge));
+  max-height: min(100dvh - 32px, 860px);
+  margin: auto;
+  padding: 0;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--corner);
+  background: var(--sheet);
+  color: var(--ink);
+  overscroll-behavior: contain;
+  --ground: var(--sheet);
+}
+
+.dialog::backdrop {
+  background: color-mix(in oklab, var(--ink) 55%, transparent);
+}
+
+.inside {
+  padding: 0 28px 28px;
+}
+
+.head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-right: -12px;
+  padding-block: 18px 10px;
+  background: var(--sheet);
+}
+
+.why {
+  margin-top: 4px;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 40px;
+  margin-top: 14px;
+}
+
+/* The switch for all test networks stands next to their title, so that both lists start on the same line. */
+.columns > div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-content: start;
+}
+
+.columns h4 {
+  align-self: center;
+  min-height: 44px;
+  font: 600 1rem / 44px var(--text);
+}
+
+.columns ul {
+  grid-column: 1 / -1;
+}
+
+.columns li,
+.account {
+  border-top: 1px solid var(--line);
+}
+
+.dialog section + section {
+  margin-top: 28px;
+}
+
+.dialog section + section h3 {
+  margin-bottom: 10px;
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding-block: 8px;
+}
+
+.whose {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.whose code {
+  font-weight: 400;
+}
+
+@media (max-width: 599px) {
+  .inside {
+    padding-inline: 20px;
+  }
+
+  .columns {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+
+  .account {
+    flex-wrap: wrap;
+  }
+}

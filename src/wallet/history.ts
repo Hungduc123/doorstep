@@ -1,14 +1,14 @@
-import { type Address, type Hash, isAddressEqual } from "viem";
-import { findLookAlike, type KnownAddress } from "./address";
+import { type Address, findLookAlike, type KnownAddress, sameAddress } from "./address";
 import type { NetworkId } from "./networks";
 import type { MovedNft } from "./nft";
 import type { SentTransfer } from "./sent";
 import type { Token } from "./token";
+import type { TransactionId } from "./transfer";
 
 /** One transfer to or from this wallet, as the network recorded it or as this browser sent it. */
 export type Transfer = {
   id: string;
-  hash: Hash;
+  hash: TransactionId;
   status: SentTransfer["status"];
   /** In milliseconds. */
   at: number;
@@ -55,7 +55,7 @@ export const historyFromJson = (json: HistoryPageJson): HistoryPage => ({
 export function combineHistory(
   pages: readonly HistoryPage[],
   sent: readonly SentTransfer[],
-  owner: Address,
+  mine: readonly Address[],
   tokens: readonly Token[] = [],
 ): Transfer[] {
   const completeSince = pages.at(-1)?.completeSince ?? 0;
@@ -67,7 +67,7 @@ export function combineHistory(
   }
   const recorded = new Set([...all.values()].map(({ hash }) => hash));
   for (const { id, hash, status, sentAt, from, to, amount, token, nft } of sent) {
-    if (!isAddressEqual(from, owner) || recorded.has(hash) || sentAt < completeSince) continue;
+    if (!isIn(mine, from) || recorded.has(hash) || sentAt < completeSince) continue;
     all.set(id, { id, hash, status, at: sentAt, from, to, amount: BigInt(amount), token, ...(nft && { nft }) });
   }
   // The wallet's own token list may have a logo that the history does not have.
@@ -83,23 +83,26 @@ export function combineHistory(
 
 export type Direction = "sent" | "received" | "to-yourself";
 
-export function directionOf({ from, to }: Pick<Transfer, "from" | "to">, owner: Address): Direction {
-  if (isAddressEqual(from, to)) return "to-yourself";
-  return isAddressEqual(from, owner) ? "sent" : "received";
+/** Somebody can have two addresses, of which every network only knows one. */
+const isIn = (mine: readonly Address[], address: Address) => mine.some((own) => sameAddress(own, address));
+
+export function directionOf({ from, to }: Pick<Transfer, "from" | "to">, mine: readonly Address[]): Direction {
+  if (sameAddress(from, to)) return "to-yourself";
+  return isIn(mine, from) ? "sent" : "received";
 }
 
 /** The other side of the transfer. */
-export const otherSide = ({ from, to }: Pick<Transfer, "from" | "to">, owner: Address): Address =>
-  isAddressEqual(from, owner) ? to : from;
+export const otherSide = ({ from, to }: Pick<Transfer, "from" | "to">, mine: readonly Address[]): Address =>
+  isIn(mine, from) ? to : from;
 
 /**
  * Everybody this wallet really sent something to. A token contract can claim any
  * transfer it likes, also one from you, so only tokens count that somebody we
  * trust has listed.
  */
-export const peopleSentTo = (transfers: readonly Transfer[], owner: Address, isListed: (token: Transfer["token"]) => boolean): Address[] =>
+export const peopleSentTo = (transfers: readonly Transfer[], mine: readonly Address[], isListed: (token: Transfer["token"]) => boolean): Address[] =>
   transfers
-    .filter((transfer) => transfer.status === "confirmed" && directionOf(transfer, owner) === "sent" && isListed(transfer.token))
+    .filter((transfer) => transfer.status === "confirmed" && directionOf(transfer, mine) === "sent" && isListed(transfer.token))
     .map(({ to }) => to);
 
 /**
@@ -107,5 +110,5 @@ export const peopleSentTo = (transfers: readonly Transfer[], owner: Address, isL
  * from it. It comes from, or claims to go to, an address that only looks like
  * one you know.
  */
-export const isBait = (transfer: Transfer, owner: Address, known: readonly KnownAddress[]) =>
-  findLookAlike(otherSide(transfer, owner), known) !== undefined;
+export const isBait = (transfer: Transfer, mine: readonly Address[], known: readonly KnownAddress[]) =>
+  findLookAlike(otherSide(transfer, mine), known) !== undefined;

@@ -1,14 +1,13 @@
 .plate {
   position: relative;
   display: grid;
-  grid-template-columns: 1fr auto;
   align-content: center;
   align-items: center;
   column-gap: 12px;
   width: calc(4 * var(--tile));
   max-width: calc(100vw - 2 * var(--edge));
   height: var(--tile);
-  padding-inline: 18px 12px;
+  padding-inline: 18px;
   background: var(--ink);
   color: #fff;
 }
@@ -34,14 +33,50 @@
   font: 400 0.875rem / 1.4 var(--mono);
 }
 
-.plate button {
-  grid-area: 1 / 2 / span 2;
-}
-
 @media (max-width: 1119px) {
   .plate {
     width: calc(5 * var(--tile));
   }
+}
+
+/* Your own sign has no name, so it can be smaller. */
+.own {
+  width: calc(3 * var(--tile));
+  padding-inline: 16px 10px;
+}
+
+@media (max-width: 1343px) {
+  .own {
+    width: calc(4 * var(--tile));
+  }
+}
+
+.own li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 26px;
+  font: 400 1rem / 1 var(--mono);
+}
+
+.own img {
+  width: 18px;
+  height: 18px;
+  border-radius: var(--corner);
+}
+
+.own li > span {
+  flex: 1;
+}
+
+.own button {
+  width: 26px;
+  height: 26px;
+}
+
+.own button svg {
+  width: 16px;
+  height: 16px;
 }
 
 .long {
@@ -55,29 +90,31 @@
 
 .secondLine {
   display: block;
+}
+
+.full[data-start] .secondLine {
   padding-left: 3ch;
 }
 
 @media (min-width: 560px) {
-  .plate[data-full] {
+  .plate:not(.own) {
     grid-template-columns: minmax(0, 1fr) auto;
     width: calc(6 * var(--tile));
-    padding-inline: 18px;
   }
 
   /* Next to a whole address there is less room, so a long name gets two lines. */
-  .plate[data-full] .name {
+  .name {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     white-space: normal;
   }
 
-  .plate[data-full] .short {
+  .short {
     display: none;
   }
 
-  .plate[data-full] .long {
+  .long {
     display: inline;
     grid-area: 1 / 2;
   }

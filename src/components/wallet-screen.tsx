@@ -1,24 +1,26 @@
 "use client";
 
-import type { Address } from "viem";
 import { openWalletWindow, signOut } from "@/state/appkit";
 import { useSignedInWallet, useWalletIcon } from "@/state/use-signed-in-wallet";
 import { useWindowColour } from "@/state/use-window-colour";
-import { shortAddress } from "@/wallet/address";
+import { type Accounts, accountsIn, kindOfAddress, shortAddress } from "@/wallet/address";
 import { ChevronIcon } from "./icons";
 import { lookFor } from "./tile";
 import { TwoSides } from "./two-sides";
 import styles from "./wallet-screen.module.css";
 
-export function WalletScreen({ address }: { address: Address }) {
-  const open = useSignedInWallet(address);
-  const icon = useWalletIcon();
+export function WalletScreen({ accounts }: { accounts: Accounts }) {
+  const open = useSignedInWallet(accounts);
+  const [address] = accountsIn(accounts);
+  const kind = kindOfAddress(address);
+  const icon = useWalletIcon(kind);
+  const reconnect = open.reconnect[kind];
   useWindowColour(lookFor(address)["--ink"]);
 
   return (
     <TwoSides open={open} base="/wallet">
-      <button type="button" className={`button-outline ${styles.account}`} onClick={open.reconnect ?? openWalletWindow}>
-        {open.reconnect ? (
+      <button type="button" className={`button-outline ${styles.account}`} onClick={reconnect ?? openWalletWindow}>
+        {reconnect ? (
           "Reconnect wallet"
         ) : (
           <>

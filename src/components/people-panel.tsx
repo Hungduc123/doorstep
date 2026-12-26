@@ -1,7 +1,6 @@
 import { type FormEvent, useState } from "react";
-import { type Address, isAddressEqual } from "viem";
 import { useHouse } from "@/state/use-house";
-import { findLookAlike, readAddress, type SavedAddress } from "@/wallet/address";
+import { type Address, type AddressReading, findLookAlike, readAddress, sameAddress, type SavedAddress } from "@/wallet/address";
 import { findPeople, MAX_NAME, type NameProblem, readName } from "@/wallet/people";
 import { forgetAddress, renameAddress, saveAddress } from "@/wallet/sent";
 import { PencilIcon, PlusIcon } from "./icons";
@@ -15,6 +14,12 @@ const NAME_PROBLEM: Record<NameProblem, string> = {
   empty: "Enter a name.",
   taken: "Somebody else has this name already.",
 };
+
+function explain(reading: Exclude<AddressReading, { ok: true }>): string {
+  if (reading.problem === "length") return `An address has 40 characters after 0x. This one has ${reading.characters}.`;
+  if (reading.problem === "typo") return "At least one character in this address is wrong. Copy it again.";
+  return "Enter a complete address: one that starts with 0x, or one on Solana.";
+}
 
 /** Everybody whose address you saved. Picking somebody starts a transfer to them. */
 export function PeoplePanel() {
@@ -65,7 +70,7 @@ export function PeoplePanel() {
             ) : (
               <Row
                 key={person.address}
-                isPicked={form.recipient !== null && isAddressEqual(form.recipient, person.address)}
+                isPicked={form.recipient !== null && sameAddress(form.recipient, person.address)}
                 onPick={() => startSending({ to: person.address })}
                 extra={
                   <button
@@ -105,15 +110,15 @@ function PersonForm({ person, onSave, onForget, onCancel }: FormProps) {
   const address = person?.address ?? null;
   const typed = readAddress(text);
   const readable = address ?? (typed.ok ? typed.address : null);
-  const reading = readName(name, saved, address);
-  const savedAs = !address && readable && saved.find((other) => isAddressEqual(other.address, readable));
+  const reading = readName(name, saved, readable);
+  const savedAs = !address && readable && saved.find((other) => sameAddress(other.address, readable));
   const lookAlike = !address && readable && findLookAlike(readable, known);
   const nameProblem = "problem" in reading ? NAME_PROBLEM[reading.problem] : null;
   const addressProblem = savedAs
     ? `You saved this address as ${savedAs.name}.`
-    : readable
+    : typed.ok || address
       ? null
-      : "Enter a complete address. It has 40 characters after 0x.";
+      : explain(typed);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -146,7 +151,7 @@ function PersonForm({ person, onSave, onForget, onCancel }: FormProps) {
             className={styles.typed}
             autoComplete="off"
             spellCheck={false}
-            placeholder="0x…"
+            placeholder="0x… or an address on Solana"
             value={text}
             aria-invalid={attempted && addressProblem !== null}
             onChange={(event) => setText(event.target.value.replace(/\s+/g, ""))}

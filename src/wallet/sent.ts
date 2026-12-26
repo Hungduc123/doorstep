@@ -1,20 +1,24 @@
-import { type Address, getAddress, type Hash, isAddress, isHash } from "viem";
-import type { SavedAddress } from "./address";
+import { isSignature } from "@solana/kit";
+import { isHash } from "viem";
+import { type Address, kindOfAddress, type SavedAddress, toAddress } from "./address";
 import { readLogo } from "./logo";
-import { isNetworkId, type NetworkId } from "./networks";
+import { isNetworkId, kindOf } from "./networks";
 import type { MovedNft } from "./nft";
 import { readPicture } from "./picture";
+import type { Signed } from "./source";
 import { createSavedStore } from "./store";
 import type { Token } from "./token";
 import type { Landing, SentRequest } from "./track";
-import { toRequest, type TransferDraft } from "./transfer";
+import { isEvmDraft, toRequest, type TransactionId, type TransferDraft } from "./transfer";
 
 /** A transfer that left the wallet. Everything in it can be written as JSON. */
 export type SentTransfer = {
   /** The first hash. It stays the same when the wallet replaces the transaction. */
-  id: Hash;
-  hash: Hash;
+  id: TransactionId;
+  hash: TransactionId;
   nonce?: number;
+  /** Solana only: the block after which it cannot land any more. */
+  lastBlock?: number;
   status: "pending" | Landing["status"];
   sentAt: number;
   from: Address;
@@ -25,7 +29,7 @@ export type SentTransfer = {
   nft?: MovedNft;
 };
 
-export function sentTransfer(draft: TransferDraft, hash: Hash, sentAt: number): SentTransfer {
+export function sentTransfer(draft: TransferDraft, { hash, lastBlock }: Signed, sentAt: number): SentTransfer {
   const { chainId, address, symbol, decimals, logo } = draft.token;
   return {
     id: hash,
@@ -36,21 +40,24 @@ export function sentTransfer(draft: TransferDraft, hash: Hash, sentAt: number): 
     to: draft.to,
     amount: draft.amount.toString(),
     token: { chainId, address, symbol, decimals, logo },
+    ...(lastBlock !== undefined && { lastBlock }),
     ...(draft.nft && { nft: draft.nft }),
   };
 }
 
-/** The transaction as it was signed, rebuilt from what was saved. */
+/** The transaction as it was signed, rebuilt from what was saved. Solana does without, because nothing can replace one there. */
 export function requestOf(sent: SentTransfer): SentRequest {
   const { hash, from, to, nonce, nft } = sent;
-  return { hash, from, nonce, ...toRequest({ from, to, token: sent.token as Token, amount: BigInt(sent.amount), nft }) };
+  const draft = { from, to, token: sent.token as Token, amount: BigInt(sent.amount), nft };
+  if (!isEvmDraft(draft) || !isHash(hash)) throw new Error("This transfer was not sent on a network like Ethereum.");
+  return { hash, from: draft.from, nonce, ...toRequest(draft) };
 }
 
 const MAX_SAVED = 50;
 
 export const addSent = (sent: SentTransfer) => (list: SentTransfer[]) => [sent, ...list].slice(0, MAX_SAVED);
 
-export const changeSent = (id: Hash, change: Partial<SentTransfer>) => (list: SentTransfer[]) =>
+export const changeSent = (id: TransactionId, change: Partial<SentTransfer>) => (list: SentTransfer[]) =>
   list.map((sent) => (sent.id === id ? { ...sent, ...change } : sent));
 
 export const saveAddress = (entry: SavedAddress) => (list: SavedAddress[]) => [
@@ -71,19 +78,18 @@ export const showSmall = createSavedStore<boolean>("doorstep.show-small", false,
 
 type Loose = Record<string, unknown>;
 const isObject = (value: unknown): value is Loose => typeof value === "object" && value !== null;
-const isPlainAddress = (value: unknown): value is Address =>
-  typeof value === "string" && isAddress(value, { strict: false });
+const isPlainAddress = (value: unknown): value is Address => toAddress(value) !== null;
+const isTransactionId = (value: unknown): value is TransactionId => typeof value === "string" && (isHash(value) || isSignature(value));
 
 export function readAddresses(json: unknown): SavedAddress[] {
   if (!Array.isArray(json)) return [];
-  return json.flatMap((entry) =>
-    isObject(entry) && typeof entry.name === "string" && isPlainAddress(entry.address)
-      ? [{ name: entry.name, address: getAddress(entry.address) }]
-      : [],
-  );
+  return json.flatMap((entry) => {
+    const address = isObject(entry) ? toAddress(entry.address) : null;
+    return address && typeof entry.name === "string" ? [{ name: entry.name, address }] : [];
+  });
 }
 
-const STATUSES: readonly unknown[] = ["pending", "confirmed", "failed", "cancelled", "replaced"];
+const STATUSES: readonly unknown[] = ["pending", "confirmed", "failed", "cancelled", "replaced", "expired"];
 
 export function readSent(json: unknown): SentTransfer[] {
   if (!Array.isArray(json)) return [];
@@ -91,15 +97,16 @@ export function readSent(json: unknown): SentTransfer[] {
     if (!isObject(entry) || !isObject(entry.token)) return false;
     const { token } = entry;
     return (
-      [entry.id, entry.hash].every((hash) => typeof hash === "string" && isHash(hash)) &&
+      [entry.id, entry.hash].every(isTransactionId) &&
       STATUSES.includes(entry.status) &&
       typeof entry.sentAt === "number" &&
-      (entry.nonce === undefined || typeof entry.nonce === "number") &&
+      [entry.nonce, entry.lastBlock].every((number) => number === undefined || typeof number === "number") &&
       isPlainAddress(entry.from) &&
       isPlainAddress(entry.to) &&
       typeof entry.amount === "string" &&
       /^\d+$/.test(entry.amount) &&
-      isNetworkId(token.chainId as NetworkId) &&
+      isNetworkId(token.chainId) &&
+      [entry.from, entry.to].every((address) => kindOfAddress(address) === kindOf(token.chainId as SentTransfer["token"]["chainId"])) &&
       (token.address === null || isPlainAddress(token.address)) &&
       typeof token.symbol === "string" &&
       typeof token.decimals === "number" &&

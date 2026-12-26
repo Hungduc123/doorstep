@@ -1,6 +1,6 @@
 import "server-only";
-import { type Address, getAddress, isAddress } from "viem";
-import { type NetworkId, networks } from "@/wallet/networks";
+import { type EvmAddress, toEvmAddress } from "@/wallet/address";
+import { type EvmId, isSolana, type NetworkId } from "@/wallet/networks";
 import { type Nft, nftKey, type NftPage, type NftRef, shortId } from "@/wallet/nft";
 import { readPicture } from "@/wallet/picture";
 import { cleanLabel } from "@/wallet/token";
@@ -14,8 +14,10 @@ const MAX_DESCRIBED = 100;
 const MAX_TRAITS = 24;
 
 /** Every network has a list of its own, and each is read page by page. */
-type List = `${NetworkId}`;
-export const NFT_LISTS = networks.map(({ id }) => `${id}` as List);
+type List = `${EvmId}`;
+/** Doorstep does not show NFTs on Solana yet. */
+const withNfts = (ids: readonly NetworkId[]): EvmId[] => ids.filter((id) => !isSolana(id));
+export const nftLists = (ids: readonly NetworkId[]) => withNfts(ids).map((id): List => `${id}`);
 
 type AlchemyNft = {
   contract?: {
@@ -38,8 +40,8 @@ type AlchemyNft = {
  * Alchemy can also read all networks in one request. That one goes through them
  * one after the other, so the first page would only have NFTs of one or two.
  */
-export async function readNfts(address: Address, cursor: Cursor<List>): Promise<NftPage> {
-  const ids = networks.map(({ id }) => id).filter((id) => `${id}` in cursor);
+export async function readNfts(address: EvmAddress, asked: readonly NetworkId[], cursor: Cursor<List>): Promise<NftPage> {
+  const ids = withNfts(asked).filter((id) => `${id}` in cursor);
   const results = await Promise.allSettled(ids.map((id) => readNetwork(id, address, cursor[`${id}`]!)));
   const failed = results.find((result) => result.status === "rejected");
   if (failed && results.every((result) => result.status === "rejected")) throw failed.reason;
@@ -53,7 +55,7 @@ export async function readNfts(address: Address, cursor: Cursor<List>): Promise<
   return { nfts, next: writeCursor(next), unavailable: ids.filter((_, index) => results[index].status === "rejected") };
 }
 
-async function readNetwork(id: NetworkId, owner: Address, pageKey: string) {
+async function readNetwork(id: EvmId, owner: EvmAddress, pageKey: string) {
   const answer = (await askNfts(id, "getNFTsForOwner", {
     query: { owner, withMetadata: "true", pageSize: String(PAGE_SIZE), ...(pageKey ? { pageKey } : {}) },
   })) as { ownedNfts?: AlchemyNft[]; pageKey?: string | null };
@@ -66,7 +68,7 @@ const remembered = new Map<string, Nft>();
 const MAX_REMEMBERED = 5_000;
 
 /** The names and pictures of NFTs that somebody has or once had. */
-export async function describeNfts(id: NetworkId, wanted: readonly NftRef[]): Promise<(nft: NftRef) => Nft | undefined> {
+export async function describeNfts(id: EvmId, wanted: readonly NftRef[]): Promise<(nft: NftRef) => Nft | undefined> {
   const unknown = new Map(wanted.filter((nft) => !remembered.has(nftKey(nft))).map((nft) => [nftKey(nft), nft]));
   if (unknown.size > 0) {
     const tokens = [...unknown.values()].slice(0, MAX_DESCRIBED).map(({ contract, tokenId }) => ({ contractAddress: contract, tokenId }));
@@ -84,7 +86,8 @@ export async function describeNfts(id: NetworkId, wanted: readonly NftRef[]): Pr
 /** Turns one entry into an NFT, or null if it is broken. Whoever made the NFT wrote all of its words. */
 export function readNft(chainId: NetworkId, entry: AlchemyNft): Nft | null {
   const { contract, tokenType, image } = entry;
-  if (!contract?.address || !isAddress(contract.address, { strict: false })) return null;
+  const address = toEvmAddress(contract?.address);
+  if (!contract || !address) return null;
   if (tokenType !== "ERC721" && tokenType !== "ERC1155") return null;
   const tokenId = readNumber(entry.tokenId);
   const balance = readNumber(entry.balance ?? "1");
@@ -97,7 +100,7 @@ export function readNft(chainId: NetworkId, entry: AlchemyNft): Nft | null {
   const large = readPicture(image?.pngUrl);
   return {
     chainId,
-    contract: getAddress(contract.address),
+    contract: address,
     tokenId,
     name: cleanLabel(entry.name ?? "", 60) || `${collection} #${shortId(tokenId)}`,
     collection,

@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useRef } from "react";
 import type { OpenWallet } from "@/state/open-wallet";
 import { useStore } from "@/state/use-store";
 import type { KnownAddress } from "@/wallet/address";
-import { networkById } from "@/wallet/networks";
+import { kindOf, networkById } from "@/wallet/networks";
 import type { SendStage } from "@/wallet/send";
 import type { TransferDraft } from "@/wallet/transfer";
 import { CheckIcon, CrossIcon } from "./icons";
@@ -32,10 +32,10 @@ export function Progress({ open, draft, stage, known, onDone }: Props) {
 
   const network = networkById(draft.token.chainId).name;
   const recipient = nameOf(draft.to, known);
-  const wallet = open.example ? "the example wallet" : open.wallet.name;
+  const wallet = open.example ? "the example wallet" : open.wallet.names[kindOf(draft.token.chainId)];
 
   const landed = status !== undefined && status !== "pending";
-  const title = { confirmed: "Delivered", failed: "Not delivered", cancelled: "Cancelled", replaced: "Replaced" };
+  const title = { confirmed: "Delivered", failed: "Not delivered", cancelled: "Cancelled", replaced: "Replaced", expired: "Too late" };
 
   return (
     <div className={styles.progress}>
@@ -83,6 +83,7 @@ export function Progress({ open, draft, stage, known, onDone }: Props) {
               {status === "failed" && `Your ${draft.nft ? "NFT" : draft.token.symbol} did not move. The network keeps the fee.`}
               {status === "cancelled" && "You cancelled it in your wallet."}
               {status === "replaced" && "Your wallet sent a different transaction in its place."}
+              {status === "expired" && `${network} did not take it in time. Nothing moved, and there was no fee.`}
             </p>
           </Step>
         )}

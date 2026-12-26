@@ -1,10 +1,12 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
-import { useConnection } from "wagmi";
+import logo from "@/icons/logo.svg";
 import type { SiteProblem } from "@/server/site";
 import { openSignIn, openWalletWindow, signOut } from "@/state/appkit";
+import { useActiveAddress } from "@/state/use-signed-in-wallet";
 import { useWindowColour } from "@/state/use-window-colour";
 import styles from "./login.module.css";
 import { Notice } from "./notice";
@@ -12,7 +14,7 @@ import { FullAddress } from "./plate";
 import { bareLook, lookFor } from "./tile";
 import { Working } from "./working";
 
-const LOBBY_INK = "#1d4a40";
+const LOBBY_INK = "#183c2c";
 
 type Props = { problem: SiteProblem | null; site: string | null };
 
@@ -21,10 +23,9 @@ type Props = { problem: SiteProblem | null; site: string | null };
  * connected. Then the whole floor is laid again in the tiles of that address.
  */
 export function Login({ problem, site }: Props) {
-  const { address, status } = useConnection();
+  const address = useActiveAddress();
   const [opening, setOpening] = useState(false);
-  const isHere = status === "connected" && address !== undefined;
-  const look = isHere ? lookFor(address) : { ...bareLook, "--ink": LOBBY_INK };
+  const look = address ? lookFor(address) : { ...bareLook, "--ink": LOBBY_INK };
   useWindowColour(look["--ink"]);
 
   // AppKit first asks for its list of wallets, which can take a moment.
@@ -37,13 +38,14 @@ export function Login({ problem, site }: Props) {
   return (
     <main className={styles.page} style={look}>
       <div className={styles.patchwork} aria-hidden="true" />
-      {isHere && <div key={address} className={styles.yours} aria-hidden="true" />}
+      {address && <div key={address} className={styles.yours} aria-hidden="true" />}
 
       <div className={styles.sign}>
+        {!problem && <Image src={logo} alt="" className={styles.logo} priority />}
         <h1>Doorstep</h1>
         {problem ? (
           <SiteNotice problem={problem} site={site} />
-        ) : isHere ? (
+        ) : address ? (
           <>
             <p className={styles.text}>These are the tiles of your address. Sign in to go inside.</p>
             <p className={styles.address}>

@@ -16,6 +16,9 @@
 }
 
 .wordmark a {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
   text-decoration: none;
 }
 
@@ -51,8 +54,14 @@
   outline-offset: -3px;
 }
 
+/* The icon lines up with the edge of the page, not the room around it. */
+.settings {
+  margin-inline: -8px -12px;
+}
+
 @media (max-width: 1119px) {
   .header {
+    gap: 12px;
     justify-content: space-between;
     padding-inline: var(--edge);
   }
@@ -64,5 +73,15 @@
 
   .rooms {
     display: none;
+  }
+}
+
+/* A phone needs the room for the account. The door says enough there, and the name stays for screen readers. */
+@media (max-width: 559px) {
+  .wordmark a > span {
+    position: absolute;
+    width: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }

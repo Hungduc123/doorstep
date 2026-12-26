@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import type { Address } from "viem";
+import type { Address } from "@/wallet/address";
 import { BARE_TILE, type Tile as TileDrawing, tileFor, tileSvg } from "@/wallet/tile";
 import styles from "./tile.module.css";
 

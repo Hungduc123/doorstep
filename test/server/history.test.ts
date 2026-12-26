@@ -74,7 +74,7 @@ it("reads both directions on every network, without transfers of nothing", async
     ],
   });
   const lists = fake.asked.filter(({ body }) => body[0].method === "alchemy_getAssetTransfers");
-  expect(lists).toHaveLength(7);
+  expect(lists).toHaveLength(6);
   for (const { body } of lists) {
     expect(body.map((call: Call) => Object.keys(call.params[0]).find((key) => /Address$/.test(key)))).toEqual(["fromAddress", "toAddress"]);
     expect(body.every((call: Call) => call.params[0].excludeZeroValue === true)).toBe(true);

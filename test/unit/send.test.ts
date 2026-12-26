@@ -1,7 +1,7 @@
 import { type Address, type Hash, ResourceUnavailableRpcError, UserRejectedRequestError } from "viem";
 import { describe, expect, it, vi } from "vitest";
 import { judge, type TransferFacts } from "@/wallet/check";
-import { type SendStage, sendTransfer } from "@/wallet/send";
+import { NotAccepted, type SendStage, sendTransfer } from "@/wallet/send";
 import type { Wallet } from "@/wallet/source";
 import type { TransferDraft } from "@/wallet/transfer";
 
@@ -32,7 +32,7 @@ const good: TransferFacts = {
 async function send(change: Partial<Wallet>, shown = good, signal?: AbortSignal) {
   const stages: SendStage[] = [];
   const onSent = vi.fn();
-  const sign = vi.fn(change.sign ?? (async () => HASH));
+  const sign = vi.fn(change.sign ?? (async () => ({ hash: HASH })));
   const switchTo = vi.fn(change.switchTo ?? (async () => {}));
   const wallet = { readFacts: async () => good, ...change, sign, switchTo } as unknown as Wallet;
   await sendTransfer({
@@ -54,7 +54,7 @@ describe("sendTransfer", () => {
     expect(last).toEqual({ at: "sent", id: HASH });
     expect(switchTo).toHaveBeenCalledWith(84532);
     expect(sign).toHaveBeenCalledWith(draft);
-    expect(onSent).toHaveBeenCalledWith(HASH);
+    expect(onSent).toHaveBeenCalledWith({ hash: HASH });
   });
 
   it("does not open the wallet when the result got worse", async () => {
@@ -102,5 +102,9 @@ describe("sendTransfer", () => {
 
     const broken = await send({ sign: () => Promise.reject(new Error("locked")) });
     expect(broken.last).toMatchObject({ at: "problem", message: expect.stringContaining("locked") });
+
+    const refused = await send({ sign: () => Promise.reject(new NotAccepted("Nothing was sent.")) });
+    expect(refused.last).toEqual({ at: "problem", message: "Nothing was sent." });
+    expect(refused.onSent).not.toHaveBeenCalled();
   });
 });

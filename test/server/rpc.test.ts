@@ -1,5 +1,8 @@
+import { getBase64EncodedWireTransaction } from "@solana/kit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/rpc/[chainId]/route";
+import type { SolanaAddress } from "@/wallet/address";
+import { toTransaction } from "@/wallet/solana/facts";
 import { startFakeAlchemy, TEST_KEY } from "../support/fake-alchemy";
 import { cookieOf, requestFrom, SECRET } from "../support/session";
 
@@ -102,5 +105,42 @@ describe("POST /api/rpc/[chainId]", () => {
     const text = await response.text();
     expect([response.status, JSON.parse(text)]).toEqual([502, { problem: "bad-key" }]);
     expect(text).not.toContain("another-secret-key");
+  });
+});
+
+describe("POST /api/rpc/solana", () => {
+  const ME = "EfnWYCroPXr49sT9FZ795EVb2bPNWWU3vfTrPPeejjPw" as SolanaAddress;
+  const LAN = "DNRbnb47E95rS3MxioThHTzBFyaAgpYwyFBG7YzhmSGU" as SolanaAddress;
+  const lifetime = { blockhash: "11111111111111111111111111111111" as never, lastValidBlockHeight: 1n };
+  const paidBy = (payer: SolanaAddress) => getBase64EncodedWireTransaction(toTransaction(payer, [], lifetime));
+  const ask = async (method: string, params: unknown[] = [], network = "solana") =>
+    post({ jsonrpc: "2.0", id: 1, method, params }, network, {}, await cookieOf({ solana: ME }));
+
+  it("passes the answer on letter by letter, because its numbers can be too large for JavaScript", async () => {
+    const text = '{"jsonrpc":"2.0","result":{"value":18446744073709551615},"id":1}';
+    await fake.stop();
+    fake = await startFakeAlchemy(() => ({ body: text }));
+    vi.stubEnv("ALCHEMY_RPC_URL", fake.env.ALCHEMY_RPC_URL);
+    const response = await ask("getBalance", [ME], "solana-devnet");
+    expect(await response.text()).toBe(text);
+    expect(fake.asked).toMatchObject([{ network: "solana-devnet", body: { method: "getBalance", params: [ME] } }]);
+  });
+
+  it("only sends what this person pays for", async () => {
+    expect((await ask("sendTransaction", [paidBy(ME)])).status).toBe(200);
+    expect(fake.asked).toMatchObject([{ network: "solana-mainnet", body: { method: "sendTransaction" } }]);
+    fake.asked.length = 0;
+    for (const params of [[paidBy(LAN)], ["AAAA"], [7], []]) expect((await ask("sendTransaction", params)).status).toBe(403);
+    // Signed in, but not with an account for Solana.
+    expect((await post({ jsonrpc: "2.0", id: 1, method: "sendTransaction", params: [paidBy(ME)] }, "solana")).status).toBe(403);
+    expect(fake.asked).toEqual([]);
+  });
+
+  it("keeps the methods of the two kinds apart, and takes one call at a time", async () => {
+    expect((await ask("eth_call")).status).toBe(403);
+    expect((await ask("getProgramAccounts")).status).toBe(403);
+    expect((await post(call("getBalance"))).status).toBe(403);
+    expect((await post([call("getBalance")], "solana")).status).toBe(403);
+    expect(fake.asked).toEqual([]);
   });
 });
