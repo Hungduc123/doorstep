@@ -1,4 +1,4 @@
-import { formatAmount, formatMoney } from "@/wallet/amount";
+import { formatMoney, shortAmount } from "@/wallet/amount";
 import { isTestNetwork, networkById } from "@/wallet/networks";
 import { type Token, valueOf } from "@/wallet/token";
 import styles from "./token-line.module.css";
@@ -21,7 +21,7 @@ export function TokenLine({ token }: { token: Token }) {
       </span>
       <Unseen>You have</Unseen>
       <span className={styles.numbers}>
-        <span className={styles.amount}>{formatAmount(token.balance, token.decimals)}</span>
+        <span className={styles.amount}>{shortAmount(token.balance, token.decimals)}</span>
         {value !== null ? (
           <span className={styles.soft}>
             <Unseen>worth </Unseen>

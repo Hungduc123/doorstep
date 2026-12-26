@@ -51,7 +51,7 @@ Sending works on test networks only, unless you set `NEXT_PUBLIC_ALLOW_MAINNET=t
 
 - **Pick one** above the list, and all rooms are about that network only: tokens, NFTs, history and sending. **All networks** brings the rest back.
 - **Show or hide them** in the settings, one by one. The main networks are on at the start and the test networks are off. Doorstep does not even ask about a network that is off. Your browser remembers the choice.
-- **Solana needs an account of its own.** Sign in with either kind, and add the other one in the settings. Both are then on the same screen. Doorstep only offers people and addresses that fit the network you send on.
+- **Solana needs an account of its own.** Sign in with either kind, and add the other one in the settings. Both are then on the same screen, and the header and your tiles belong to the one that works on the network you picked. Doorstep only offers people and addresses that fit the network you send on.
 
 A new network needs a line in [`networks.ts`](src/wallet/networks.ts), its name at Alchemy in [`alchemy.ts`](src/server/alchemy.ts), and an icon.
 

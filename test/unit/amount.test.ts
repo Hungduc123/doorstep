@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { exactAmount, formatAmount, formatMoney, readAmount } from "@/wallet/amount";
+import { exactAmount, formatAmount, formatMoney, readAmount, shortAmount } from "@/wallet/amount";
 
 describe("readAmount", () => {
   it.each([
@@ -38,6 +38,19 @@ describe("formatAmount", () => {
   it("does not show a tiny balance as zero", () => {
     expect(formatAmount(1n, 18)).toBe("<0.000001");
     expect(formatAmount(0n, 18)).toBe("0");
+  });
+});
+
+describe("shortAmount", () => {
+  it("is the usual amount for everything that a person can have", () => {
+    expect(shortAmount(1_999_999_999n, 9)).toBe("1.999999");
+    expect(shortAmount(10n ** 12n - 1n, 0)).toBe("999,999,999,999");
+  });
+
+  it("stays short for the balances of fake tokens", () => {
+    expect(shortAmount(1_239_999_999_999n, 0)).toBe("1.23 trillion");
+    expect(shortAmount(999_999n * 10n ** 27n, 18)).toBe("999.99 trillion");
+    expect(shortAmount(2n ** 256n - 1n, 0)).toBe("999+ trillion");
   });
 });
 

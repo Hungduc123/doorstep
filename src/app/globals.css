@@ -64,6 +64,8 @@ html {
 body {
   font: 400 1rem / 1.5 var(--text);
   -webkit-font-smoothing: antialiased;
+  /* Names and numbers of tokens can be of any length. */
+  overflow-wrap: break-word;
 }
 
 h1,

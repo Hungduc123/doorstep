@@ -22,6 +22,11 @@ async function signInOnSolana(page: Page) {
   await expect(page).toHaveURL(/\/wallet$/);
 }
 
+async function pickNetwork(page: Page, name: string) {
+  await page.getByRole("combobox", { name: "Network" }).click();
+  await page.getByRole("option", { name, exact: true }).click();
+}
+
 async function fill(page: Page, to: string) {
   await row(page, "Solana on Solana Devnet").click();
   await page.getByLabel("To", { exact: true }).fill(to);
@@ -86,6 +91,19 @@ test("adds an account on Solana to the one that is there, and takes it away agai
   await expect(mine).toContainText(short(onSolana.address));
   await expect(row(page, "Solana on Solana Devnet")).toBeVisible();
   await expect(row(page, "Ether on Base Sepolia")).toBeVisible();
+
+  // The header is about the account that works on the network, and so is AppKit's window.
+  const account = page.getByRole("button", { name: /^Account / });
+  const onEthereum = `${me.address.slice(0, 6)}…${me.address.slice(-4)}`;
+  await expect(account).toHaveAccessibleName(`Account ${onEthereum}`);
+  await pickNetwork(page, "Solana Devnet");
+  await expect(account).toHaveAccessibleName(`Account ${short(onSolana.address)}`);
+  await account.click();
+  await expect(appKit(page).getByText(onSolana.address.slice(0, 4)).first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await pickNetwork(page, "Base Sepolia");
+  await expect(account).toHaveAccessibleName(`Account ${onEthereum}`);
+  await pickNetwork(page, "All networks");
 
   // Both are still there after a reload, without another signature.
   await page.reload();

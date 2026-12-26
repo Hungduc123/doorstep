@@ -19,6 +19,7 @@
 .balances td {
   padding: 5px 0;
   border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
   text-align: right;
 }
 

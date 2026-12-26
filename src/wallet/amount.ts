@@ -34,6 +34,15 @@ export function formatAmount(value: bigint, decimals: number, maxFractionDigits 
   }).format(exact as Intl.StringNumericLiteral);
 }
 
+const TRILLION = 10n ** 12n;
+
+/** For a list, where every number has to fit. Fake tokens like to come in amounts with eighty digits. */
+export function shortAmount(value: bigint, decimals: number): string {
+  const whole = value / 10n ** BigInt(decimals);
+  if (whole < TRILLION) return formatAmount(value, decimals);
+  return whole < 1000n * TRILLION ? `${formatAmount(whole, 12, 2)} trillion` : "999+ trillion";
+}
+
 /** Every digit, for amounts that a person is about to agree to. */
 export const exactAmount = (value: bigint, decimals: number) => formatAmount(value, decimals, decimals);
 

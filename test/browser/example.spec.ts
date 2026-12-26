@@ -211,7 +211,11 @@ const pickNetwork = async (page: Page, name: string) => {
 };
 
 test("shows one network at a time, in every room", async ({ page }) => {
+  // The colours are those of the account that works there.
+  const colours = () => page.getByRole("banner").evaluate((header) => getComputedStyle(header).backgroundColor);
+  const onEthereum = await colours();
   await pickNetwork(page, "Solana");
+  expect(await colours()).not.toBe(onEthereum);
   const tokens = page.getByRole("region", { name: "Tokens" });
   await expect(tokens.locator("li button")).toHaveCount(1);
   await expect(tokens.getByText("$261.28").first()).toBeVisible();
@@ -226,6 +230,7 @@ test("shows one network at a time, in every room", async ({ page }) => {
   await expect(history.locator("li button")).toHaveCount(1);
   await expect(history.getByRole("button", { name: /^From Lan SOL on Solana \+1\.2/ })).toBeVisible();
   await pickNetwork(page, "Polygon");
+  expect(await colours()).toBe(onEthereum);
   await goTo(page, "NFTs");
   await expect(wall(page).getByText("You have no NFTs on Polygon.")).toBeVisible();
 

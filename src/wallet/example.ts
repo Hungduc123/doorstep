@@ -196,7 +196,6 @@ export function createExampleWallet(landingDelay = 2_500): ExampleWallet {
     kind: "example",
     names: { evm: "Example wallet", solana: "Example wallet" },
     accounts: { evm: OWNER, solana: OWNER_ON_SOLANA },
-    address: OWNER,
     ready: { tokens, facts, history, nfts, nftHistory },
     readTokens: async (networks) => tokens(networks),
     readHistory: async (networks) => history(networks),

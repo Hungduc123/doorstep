@@ -60,7 +60,7 @@ export const appKit: AppKit | null =
         },
         siwx: signInWith({
           has: (kind) => connectedAddress(kind) !== null,
-          active: () => (appKit?.getCaipAddress()?.startsWith("solana:") ? "solana" : "evm"),
+          active: activeKind,
         }),
         themeMode: "light",
         themeVariables,
@@ -87,8 +87,16 @@ export const connectedAddress = (kind?: Kind): Address | null => toAddress(appKi
 export const subscribeAccounts = (listener: () => void) => appKit?.subscribeAccount(listener) ?? (() => {});
 export const walletInfo = (kind: Kind) => appKit?.getWalletInfo(NAMESPACE[kind]);
 
-/** Shows the wallets to choose from, or the account if there already is one. */
-export const openWalletWindow = () => appKit?.open();
+/** AppKit's window is about one account at a time. */
+function activeKind(): Kind {
+  return appKit?.getCaipAddress()?.startsWith("solana:") ? "solana" : "evm";
+}
+
+/** Shows the wallets to choose from, or the account if there already is one. With two of them, `kind` says which. */
+export async function openWalletWindow(kind?: Kind) {
+  if (kind && kind !== activeKind()) await turnTo(kind);
+  await appKit?.open();
+}
 
 /** Shows the wallets to choose from, also when AppKit still remembers one that is locked. */
 export const openWalletList = (kind?: Kind) => appKit?.open({ view: "Connect", ...(kind && { namespace: NAMESPACE[kind] }) });
@@ -96,7 +104,7 @@ export const openWalletList = (kind?: Kind) => appKit?.open({ view: "Connect", .
 /** Asks for the signature again. AppKit does this by itself after connecting. The view is missing from its types. */
 export const openSignIn = () => appKit?.open({ view: "SIWXSignMessage" } as never);
 
-/** AppKit is about one account at a time. This changes to the other one, without asking the wallet for anything. */
+/** Changes to the other account, without asking the wallet for anything. */
 async function turnTo(kind: Kind) {
   const network = appKit?.getCaipNetwork(NAMESPACE[kind]) ?? (kind === "solana" ? SOLANA.solana : forEvm[0]);
   await appKit?.switchNetwork(network);

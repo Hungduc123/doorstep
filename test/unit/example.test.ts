@@ -21,7 +21,7 @@ const draftOf = ({ token, amount, to }: (typeof exampleCases)[number]): Transfer
   const found = wallet.ready!.tokens(all).tokens.find((candidate) => tokenKey(candidate) === token)!;
   const value = readAmount(amount, found.decimals);
   if (!value.ok) throw new Error("The example has an amount that cannot be read");
-  return { from: wallet.address, to, token: found, amount: value.value };
+  return { from: wallet.accounts.evm!, to, token: found, amount: value.value };
 };
 
 it("uses addresses with a correct checksum", () => {
@@ -89,7 +89,7 @@ it("takes an NFT off the wall once it is delivered", async () => {
   const find = (name: string) => example.ready!.nfts(all).nfts.find((nft) => nft.name === name);
   const give = async (name: string, amount: bigint) => {
     const nft = find(name)!;
-    const draft: TransferDraft = { from: example.address, to: exampleCases[0].to, token: contractAsToken(nft), amount, nft: movedNft(nft) };
+    const draft: TransferDraft = { from: example.accounts.evm!, to: exampleCases[0].to, token: contractAsToken(nft), amount, nft: movedNft(nft) };
     const facts = await example.readFacts(draft);
     const signing = example.sign(draft);
     example.answer("approve");

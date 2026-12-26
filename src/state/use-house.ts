@@ -64,6 +64,8 @@ export function useMakeHouse(open: OpenWallet, base: string) {
   /** The networks that can be read, because there is an account for them. */
   const readable = useMemo(() => shown.filter((id) => accounts[kindOf(id)]), [accounts, shown]);
   const inView = useMemo(() => (network === null ? readable : readable.filter((id) => id === network)), [network, readable]);
+  /** The account in front. It gives your side its tiles, and goes along with the network. */
+  const account = (network !== null && accounts[kindOf(network)]) || mine[0];
   /** The kinds of accounts that would show more than there is now. */
   const missingKinds = [...new Set((network === null ? shown : [network]).map(kindOf))].filter((kind) => !accounts[kind]);
 
@@ -192,6 +194,7 @@ export function useMakeHouse(open: OpenWallet, base: string) {
     open,
     /** Every address of this wallet. */
     mine,
+    account,
     shown,
     network,
     pickNetwork,

@@ -51,7 +51,7 @@ export function TwoSides({ open, base, children }: Props) {
 
   return (
     <HouseProvider value={house}>
-      <div className={styles.screen} style={lookFor(wallet.address)} data-side={house.side}>
+      <div className={styles.screen} style={lookFor(house.account)} data-side={house.side}>
         <a className="skip-link" href="#theirs">
           Skip to the right side
         </a>

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useHouse } from "@/state/use-house";
 import { useHydrated } from "@/state/use-hydrated";
 import { problemOf } from "@/state/use-reading";
-import { formatAmount } from "@/wallet/amount";
+import { shortAmount } from "@/wallet/amount";
 import { directionOf, type Transfer } from "@/wallet/history";
 import { namesOf, networkById } from "@/wallet/networks";
 import { Fold } from "./fold";
@@ -160,7 +160,7 @@ function TransferRow({ transfer }: { transfer: Transfer }) {
         <span className={line.numbers}>
           <span className={line.amount}>
             {sign}
-            {formatAmount(amount, token.decimals)}
+            {shortAmount(amount, token.decimals)}
           </span>
           <span className={line.soft} data-status={status}>
             {status === "confirmed" ? time.format(at) : STATUS[status]}

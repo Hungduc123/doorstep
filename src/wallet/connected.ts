@@ -28,7 +28,6 @@ type Connection = { config: Config; solana: () => SolanaSigner };
 
 /** At least one of the accounts has to be there. */
 export function connectedWallet({ config, solana }: Connection, accounts: Accounts, names: Record<Kind, string>): Wallet {
-  const addresses = accountsIn(accounts);
   const engines: Partial<Record<Kind, Engine>> = {
     ...(accounts.evm && { evm: evmEngine(config, accounts.evm) }),
     ...(accounts.solana && { solana: solanaEngine(accounts.solana, solana) }),
@@ -39,7 +38,7 @@ export function connectedWallet({ config, solana }: Connection, accounts: Accoun
     return engine;
   };
 
-  const shown = addresses.map((address): [string, string] => ["address", address]);
+  const shown = accountsIn(accounts).map((address): [string, string] => ["address", address]);
   const page = (networks: readonly NetworkId[], after: string | null) => [
     ...shown,
     ["networks", networks.join(",")] satisfies [string, string],
@@ -50,7 +49,6 @@ export function connectedWallet({ config, solana }: Connection, accounts: Accoun
     kind: "connected",
     names,
     accounts,
-    address: addresses[0],
 
     readTokens: async (networks, signal) => fromJson(await read<TokenListJson>("/api/tokens", page(networks, null), signal)),
     readHistory: async (networks, after, signal) =>

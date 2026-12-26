@@ -1,4 +1,4 @@
-import type { Accounts, Address } from "./address";
+import type { Accounts } from "./address";
 import type { TransferFacts } from "./check";
 import type { HistoryPage } from "./history";
 import type { Kind, NetworkId } from "./networks";
@@ -18,8 +18,6 @@ export type Wallet = Engine & {
   /** The app that holds the keys of each account. They can be two different ones. */
   names: Record<Kind, string>;
   accounts: Accounts;
-  /** The account that gives the wallet its tiles. */
-  address: Address;
   /** Only reads these networks. The others cost nothing. */
   readTokens(networks: readonly NetworkId[], signal: AbortSignal): Promise<TokenList>;
   /** Transfers in and out, newest first. `after` is the `next` of the page before. */
