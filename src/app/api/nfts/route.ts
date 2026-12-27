@@ -11,9 +11,7 @@ export async function GET(request: NextRequest) {
   if (!cursor) return problemResponse("not-allowed", 400);
 
   try {
-    // Without this kind of account none of the networks is left, and nobody is asked.
-    const page = accounts.evm ? await readNfts(accounts.evm, networks, cursor) : { nfts: [], next: null, unavailable: [] };
-    return Response.json(page, { headers: { "cache-control": "no-store" } });
+    return Response.json(await readNfts(accounts, networks, cursor), { headers: { "cache-control": "no-store" } });
   } catch (error) {
     return alchemyProblemResponse(error);
   }

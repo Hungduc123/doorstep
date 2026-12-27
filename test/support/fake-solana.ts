@@ -8,7 +8,7 @@ import {
   SolanaError,
 } from "@solana/kit";
 import type { SolanaAddress } from "@/wallet/address";
-import { TOKEN_PROGRAMS } from "@/wallet/solana/facts";
+import { TOKEN_PROGRAMS } from "@/wallet/solana/accounts";
 import type { SolanaRpc } from "@/wallet/solana/rpc";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- tests look inside the parameters

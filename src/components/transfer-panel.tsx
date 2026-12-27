@@ -4,7 +4,7 @@ import { useHydrated } from "@/state/use-hydrated";
 import { findKnown, findLookAlike, isNobody, shortAddress } from "@/wallet/address";
 import { directionOf, otherSide, type Transfer } from "@/wallet/history";
 import { explorerPage, isSolana, networkById } from "@/wallet/networks";
-import { nftIn, nftKey, shortId } from "@/wallet/nft";
+import { nftIn, nftKey } from "@/wallet/nft";
 import { CopyButton } from "./copy-button";
 import { OutsideIcon } from "./icons";
 import { NftPicture } from "./nft-picture";
@@ -12,7 +12,7 @@ import { Notice } from "./notice";
 import { FullAddress } from "./plate";
 import { TokenMark } from "./token-mark";
 import styles from "./transfer-panel.module.css";
-import { nameOf, nameOfMoved, STATUS, whose } from "./words";
+import { nameOf, nameOfMoved, nameplateOf, STATUS, whose, whySpam } from "./words";
 
 const when = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeStyle: "short" });
 
@@ -64,7 +64,7 @@ export function TransferPanel() {
 
       {nft?.isSpam && (
         <Notice level="stop" title="Nobody asked for this one">
-          <p>Alchemy lists its maker as spam. Prizes like this lead to sites that empty your wallet.</p>
+          <p>{whySpam(token.chainId)} Prizes like this lead to sites that empty your wallet.</p>
         </Notice>
       )}
 
@@ -75,8 +75,8 @@ export function TransferPanel() {
         </Fact>
         <Fact title="Network">{networkById(token.chainId).name}</Fact>
         {nft && (
-          <Fact title="Number">
-            <code>{shortId(nft.tokenId)}</code>
+          <Fact title={nameplateOf(nft).name}>
+            <code>{nameplateOf(nft).short}</code>
           </Fact>
         )}
         <Fact title="When">{when.format(at)}</Fact>

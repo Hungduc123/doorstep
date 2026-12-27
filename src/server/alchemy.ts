@@ -95,7 +95,7 @@ export const passToSolana = (network: SolanaId, call: RpcCall): Promise<string> 
   readText(rpcUrl(network), { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify(call) });
 
 /** For the server's own questions. */
-export async function askSolana<T>(network: SolanaId, method: string, params: unknown[]): Promise<T> {
+export async function askSolana<T>(network: SolanaId, method: string, params: unknown[] | Record<string, unknown>): Promise<T> {
   const answer = (await whenNotBusy(() => post(rpcUrl(network), { jsonrpc: "2.0", id: 1, method, params }))) as { result?: T };
   if (answer.result === undefined) throw new AlchemyError("refused");
   return answer.result;

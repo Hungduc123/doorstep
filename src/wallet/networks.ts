@@ -76,9 +76,11 @@ export function explorerPage(id: NetworkId, thing: { transaction: string } | { c
   const path =
     "transaction" in thing
       ? `tx/${thing.transaction}`
-      : name === "Blockscout"
-        ? `token/${thing.contract}/instance/${thing.tokenId}`
-        : `nft/${thing.contract}/${thing.tokenId}`;
+      : isSolana(id)
+        ? `token/${thing.contract}`
+        : name === "Blockscout"
+          ? `token/${thing.contract}/instance/${thing.tokenId}`
+          : `nft/${thing.contract}/${thing.tokenId}`;
   return { name, url: `${url}/${path}${id === "solana-devnet" ? "?cluster=devnet" : ""}` };
 }
 

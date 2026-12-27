@@ -74,6 +74,42 @@ test("sends nothing when the person declines, or when the address is of the othe
   await expect(row(page, "Solana on Solana Devnet")).toHaveAccessibleName(/You have 2$/);
 });
 
+test("says so when the wallet does not allow the network, instead of asking it", async ({ page }) => {
+  const [me, friend] = [await generateKeyPairSigner(), await generateKeyPairSigner()];
+  const wallet = await TestSolanaWallet.install(page, me, ["solana:mainnet"]);
+  await signInOnSolana(page);
+  await fill(page, friend.address);
+  await page.getByRole("button", { name: /^Send 0\.5 SOL/ }).click();
+  await expect(page.getByText("Your wallet did not allow Solana Devnet for this site. Nothing was sent.")).toBeVisible();
+  expect(wallet.count("signTransaction")).toBe(0);
+});
+
+test("sends an NFT, which then leaves the wall", async ({ page }) => {
+  const [me, friend] = [await generateKeyPairSigner(), await generateKeyPairSigner()];
+  const wallet = await TestSolanaWallet.install(page, me);
+  await signInOnSolana(page);
+  await pickNetwork(page, "Solana Devnet");
+  await page.getByRole("link", { name: "NFTs" }).first().click();
+  const wall = page.getByRole("region", { name: "NFTs" });
+  await expect(wall.getByRole("button", { name: "Phoenix Kite from No collection on Solana Devnet" })).toBeVisible();
+  await expect(page.getByText("Core NFT on Solana Devnet")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copy the address" }).last()).toBeVisible();
+
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await page.getByLabel("To", { exact: true }).fill(friend.address);
+  await expect(page.getByRole("row", { name: "You 1 0" })).toBeVisible();
+  await page.getByRole("button", { name: "Send Phoenix Kite" }).click();
+  await expect(page.getByRole("heading", { name: "Delivered" })).toBeVisible({ timeout: 15_000 });
+  expect(wallet.requests.filter(({ method }) => method === "signTransaction")).toEqual([{ method: "signTransaction", chain: "solana:devnet" }]);
+  await expect(wall.getByText("You have no NFTs on Solana Devnet.")).toBeVisible();
+
+  await page.getByRole("link", { name: "History" }).first().click();
+  await expect(page.getByRole("button", { name: /^To .* Phoenix Kite on Solana Devnet −1/ })).toHaveCount(1);
+  await page.reload();
+  await page.getByRole("button", { name: /^To .* Phoenix Kite on Solana Devnet −1/ }).click();
+  await expect(page.getByRole("heading", { name: "Sent" })).toBeVisible();
+});
+
 test("adds an account on Solana to the one that is there, and takes it away again", async ({ page }) => {
   const [me, onSolana] = [await newPerson(), await generateKeyPairSigner()];
   await TestWallet.install(page, me);

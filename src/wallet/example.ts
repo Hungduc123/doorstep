@@ -99,6 +99,7 @@ const PAST: readonly (Pick<Transfer, "from" | "to"> & { ago: number; amount: str
   { ago: 3 * DAY + 40 * MINUTE, from: EXCHANGE, to: OWNER, token: USDC_BASE, amount: "1324.99" },
   { ago: 4 * DAY + 200 * MINUTE, from: MAI, to: OWNER, nft: exampleNfts.COFFEE, amount: "3" },
   { ago: 5 * DAY + 70 * MINUTE, from: LAN, to: OWNER_ON_SOLANA, token: SOL, amount: "1.2" },
+  { ago: 5 * DAY + 75 * MINUTE, from: LAN, to: OWNER_ON_SOLANA, nft: exampleNfts.KITE, amount: "1" },
   { ago: 6 * DAY + 300 * MINUTE, from: OWNER, to: DAD, token: ETH_BASE, amount: "0.05" },
   { ago: 8 * DAY + 90 * MINUTE, from: DAD, to: OWNER, nft: exampleNfts.ROUND, amount: "1" },
   { ago: 8 * DAY + 95 * MINUTE, from: DAD, to: OWNER, nft: exampleNfts.STAR, amount: "1" },
@@ -184,6 +185,7 @@ export function createExampleWallet(landingDelay = 2_500): ExampleWallet {
     ),
     next: null,
     unavailable: [],
+    partial: [],
   });
 
   const deliver = (draft: TransferDraft) => {

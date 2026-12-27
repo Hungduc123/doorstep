@@ -18,13 +18,14 @@ export class TestSolanaWallet {
 
   private constructor(private readonly owner: KeyPairSigner) {}
 
-  static async install(page: Page, owner: KeyPairSigner): Promise<TestSolanaWallet> {
+  /** `chains`: the networks that the wallet knows. */
+  static async install(page: Page, owner: KeyPairSigner, chains = ["solana:mainnet", "solana:devnet"]): Promise<TestSolanaWallet> {
     const wallet = new TestSolanaWallet(owner);
     await page.exposeFunction("testSolanaWallet", async (method: Ask, bytes: number[], chain?: string) => {
       wallet.requests.push({ method, ...(chain && { chain }) });
       return wallet.#handle(method, Uint8Array.from(bytes));
     });
-    await page.addInitScript(announce, { address: owner.address, publicKey: Array.from(getAddressEncoder().encode(owner.address)) });
+    await page.addInitScript(announce, { address: owner.address, publicKey: Array.from(getAddressEncoder().encode(owner.address)), chains });
     return wallet;
   }
 
@@ -49,9 +50,8 @@ declare global {
 }
 
 /** Runs inside the page, before the app. */
-function announce({ address, publicKey }: { address: string; publicKey: number[] }) {
+function announce({ address, publicKey, chains }: { address: string; publicKey: number[]; chains: string[] }) {
   type Input = { message: Uint8Array; transaction: Uint8Array; chain: string };
-  const chains = ["solana:mainnet", "solana:devnet"];
   const account = { address, publicKey: Uint8Array.from(publicKey), chains, features: ["solana:signMessage", "solana:signTransaction"] };
   const wallet = {
     version: "1.0.0",

@@ -22,18 +22,16 @@ const ALL = "all";
 
 /** Every NFT of this wallet, as a wall of pictures. */
 export function NftPanel() {
-  const { nftsQuery, nfts, network, inView, withNfts } = useHouse();
+  const { nftsQuery, nfts, network, inView } = useHouse();
   const { data, error, isPending, isFetchingNextPage, hasNextPage, fetchNextPage, refetch } = nftsQuery;
   const [picked, setPicked] = useState(ALL);
 
-  if (withNfts.length === 0 || isPending || !data) {
+  if (inView.length === 0 || isPending || !data) {
     return (
       <section aria-label="NFTs">
         <PanelHead />
         {inView.length === 0 ? (
           <NothingInView />
-        ) : withNfts.length === 0 ? (
-          <p className={panel.empty}>Doorstep does not show NFTs on Solana yet. They are still in your wallet.</p>
         ) : isPending ? (
           <LoadingWall />
         ) : (
@@ -50,6 +48,7 @@ export function NftPanel() {
   const isShown = (nft: Nft) => collection === ALL || collectionKey(nft) === collection;
   const [real, test] = [nfts.real.filter(isShown), nfts.test.filter(isShown)];
   const missing = [...new Set(data.pages.flatMap((page) => page.unavailable))];
+  const partial = [...new Set(data.pages.flatMap((page) => page.partial))].filter((id) => !missing.includes(id));
 
   return (
     <section aria-label="NFTs">
@@ -89,12 +88,20 @@ export function NftPanel() {
           <p>NFTs there are missing from this wall.</p>
         </Notice>
       )}
-      {(error || missing.length > 0) && (
+      {partial.length > 0 && (
+        <Notice level="note" title={`Some NFTs on ${namesOf(partial)} may be missing`}>
+          <p>
+            The service that lists them does not answer. This wall has the ones that are tokens. Compressed NFTs and Core NFTs
+            are not here, but they are still in your wallet.
+          </p>
+        </Notice>
+      )}
+      {(error || missing.length > 0 || partial.length > 0) && (
         <button type="button" className={`button-outline ${panel.again}`} onClick={() => refetch()}>
           Try again
         </button>
       )}
-      {wanted.length === 0 && !hasNextPage && <p className={panel.empty}>You have no NFTs on {namesOf(withNfts)}.</p>}
+      {wanted.length === 0 && !hasNextPage && <p className={panel.empty}>You have no NFTs on {namesOf(inView)}.</p>}
 
       {real.length > 0 && <Wall nfts={real} />}
       {test.length > 0 && (
@@ -118,7 +125,7 @@ export function NftPanel() {
       {nfts.spam.length > 0 && (
         <Fold
           title={`${nfts.spam.length} that nobody asked for`}
-          why="Alchemy lists the makers of these as spam. Do not open links that they show, and sign nothing to claim a prize."
+          why="Alchemy lists the makers of these as spam, or their names look like it. Do not open links that they show, and sign nothing to claim a prize."
         >
           <Wall nfts={nfts.spam} />
         </Fold>

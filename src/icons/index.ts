@@ -2,7 +2,7 @@ import type { StaticImageData } from "next/image";
 import type { Address } from "@/wallet/address";
 import { coinOf, families, type NetworkId } from "@/wallet/networks";
 import { EXAMPLE_COLLECTIONS } from "@/wallet/example-nfts";
-import { type Nft, nftKey, type NftRef } from "@/wallet/nft";
+import { type Nft, nftKey, type NftRef, ONLY_ONE } from "@/wallet/nft";
 import { type Token, tokenKey } from "@/wallet/token";
 import arbitrum from "./networks/arbitrum.svg";
 import base from "./networks/base.svg";
@@ -15,6 +15,7 @@ import catCalico from "./nfts/cat-calico.svg";
 import catGinger from "./nfts/cat-ginger.svg";
 import catInk from "./nfts/cat-ink.svg";
 import coffee from "./nfts/coffee.svg";
+import kitePhoenix from "./nfts/kite-phoenix.svg";
 import lanternDiamond from "./nfts/lantern-diamond.svg";
 import lanternGarlic from "./nfts/lantern-garlic.svg";
 import lanternRound from "./nfts/lantern-round.svg";
@@ -82,7 +83,7 @@ export function logoOf(token: Pick<Token, "chainId" | "address" | "logo">): Stat
   return logosByContract.get(tokenKey(token)) ?? token.logo;
 }
 
-const { lanterns, cats, coffees } = EXAMPLE_COLLECTIONS;
+const { lanterns, cats, coffees, kites } = EXAMPLE_COLLECTIONS;
 
 /** The pictures of the example. They come with the app, because the example cannot reach any network. */
 const picturesByNft = new Map<string, StaticImageData>(
@@ -97,8 +98,9 @@ const picturesByNft = new Map<string, StaticImageData>(
       [cats, "12", catInk],
       [cats, "40", catCalico],
       [coffees, "1", coffee],
+      [kites, ONLY_ONE, kitePhoenix],
     ] as const
-  ).map(([collection, tokenId, picture]) => [nftKey({ ...collection, tokenId }), picture]),
+  ).map(([collection, tokenId, picture]) => [nftKey({ chainId: collection.chainId, contract: collection.contract as Address, tokenId }), picture]),
 );
 
 /** Pictures of an NFT, the best one first. The next one is for when that does not load. */

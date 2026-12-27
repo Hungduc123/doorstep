@@ -51,7 +51,7 @@ describe("GET /api/nfts", () => {
       status: 200,
       body: {
         next: null,
-        unavailable: [],
+        unavailable: [], partial: [],
         nfts: [
           {
             chainId: 8453,

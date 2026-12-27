@@ -49,8 +49,13 @@ export const rooms: Record<RoomId, Room> = {
     List: NftPanel,
     Action: NftView,
     // Anybody can copy a picture and a name, but not the address of the contract, and so not its tiles.
-    whose: (house) =>
-      house.isSendingNft ? sending.whose(house) : house.nft && { address: house.nft.contract, name: house.nft.collection },
+    whose(house) {
+      if (house.isSendingNft) return sending.whose(house);
+      if (!house.nft) return null;
+      const { contract, group, collection, name } = house.nft;
+      // On Solana a collection has an address of its own, and an NFT without one stands for itself.
+      return { address: group ?? contract, name: group === null ? name : collection };
+    },
     nobody: ({ isSendingNft }) => (isSendingNft ? sending.nobody() : "Nothing here yet"),
     laysFloor: true,
   },

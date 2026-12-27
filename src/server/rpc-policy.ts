@@ -28,6 +28,9 @@ const READS = new Set([
 
 const SOLANA_READS = new Set([
   "getAccountInfo",
+  // Compressed NFTs have no account. Alchemy knows them, and the way up their tree.
+  "getAsset",
+  "getAssetProof",
   "getBalance",
   "getBlockHeight",
   "getLatestBlockhash",

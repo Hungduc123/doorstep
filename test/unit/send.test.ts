@@ -105,6 +105,9 @@ describe("sendTransfer", () => {
 
     const refused = await send({ sign: () => Promise.reject(new NotAccepted("Nothing was sent.")) });
     expect(refused.last).toEqual({ at: "problem", message: "Nothing was sent." });
+    // Wallets on a phone answer with a plain object.
+    const phone = await send({ sign: () => Promise.reject({ code: -32000, message: "This account is watch-only." }) });
+    expect(phone.last).toEqual({ at: "problem", message: "Your wallet reported a problem: This account is watch-only." });
     expect(refused.onSent).not.toHaveBeenCalled();
   });
 });

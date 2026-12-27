@@ -2,6 +2,7 @@ import Image from "next/image";
 import { useState } from "react";
 import { picturesOf } from "@/icons";
 import type { Nft, NftRef } from "@/wallet/nft";
+import { OWN_PICTURES } from "@/wallet/picture";
 import styles from "./nft-picture.module.css";
 
 type Props = { nft: NftRef & Pick<Nft, "name" | "picture">; size: "tiny" | "small" | "large" };
@@ -20,8 +21,19 @@ export function NftPicture({ nft, size }: Props) {
       </span>
     );
   }
+  // This server already fetched it, and only the browser that asks has the session to see it.
+  const isOwn = typeof source === "string" && source.startsWith(OWN_PICTURES);
   const width = { tiny: 40, small: 144, large: 288 }[size];
   return (
-    <Image key={failed} className={styles.picture} src={source} alt="" width={width} height={width} onError={() => setFailed(failed + 1)} />
+    <Image
+      key={failed}
+      className={styles.picture}
+      src={source}
+      alt=""
+      width={width}
+      height={width}
+      unoptimized={isOwn}
+      onError={() => setFailed(failed + 1)}
+    />
   );
 }

@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
 import { accountsIn, type Address, type KnownAddress, kindOfAddress } from "@/wallet/address";
 import { combineHistory, isBait, peopleSentTo, type Transfer } from "@/wallet/history";
-import { isSolana, type Kind, kindOf, type NetworkId } from "@/wallet/networks";
+import { type Kind, kindOf, type NetworkId } from "@/wallet/networks";
 import { arrangeNfts, type Nft, nftKey } from "@/wallet/nft";
 import { logoOf } from "@/icons";
 import { arrangeTokens, isSmall, type Token, tokenKey } from "@/wallet/token";
@@ -81,8 +81,7 @@ export function useMakeHouse(open: OpenWallet, base: string) {
     return { ...all, priced: withSmall ? all.priced : all.priced.filter((token) => !isSmall(token)), small };
   }, [tokens, withSmall]);
 
-  const withNfts = useMemo(() => inView.filter((id) => !isSolana(id)), [inView]);
-  const nftsQuery = useNfts(wallet, withNfts, room === "nfts");
+  const nftsQuery = useNfts(wallet, inView, room === "nfts");
   const nfts = useMemo(() => arrangeNfts(nftsQuery.data?.pages ?? []), [nftsQuery.data]);
   const allNfts = useMemo(() => [...nfts.real, ...nfts.test, ...nfts.spam], [nfts]);
 
@@ -199,7 +198,6 @@ export function useMakeHouse(open: OpenWallet, base: string) {
     network,
     pickNetwork,
     inView,
-    withNfts,
     missingKinds,
     settingsAreOpen,
     setSettingsAreOpen,

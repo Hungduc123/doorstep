@@ -76,7 +76,7 @@ it("only shows what is on the networks that somebody looks at", () => {
 
 it("has a past that explains every NFT on the wall", () => {
   const { nfts } = wallet.ready!.nfts(all);
-  expect(nfts).toHaveLength(9);
+  expect(nfts).toHaveLength(10);
   for (const nft of nfts) {
     const { transfers } = wallet.ready!.nftHistory(nft);
     const left = transfers.reduce((sum, transfer) => sum + (directionOf(transfer, mine) === "sent" ? -transfer.amount : transfer.amount), 0n);

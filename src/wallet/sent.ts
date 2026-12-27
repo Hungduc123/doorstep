@@ -3,7 +3,7 @@ import { isHash } from "viem";
 import { type Address, kindOfAddress, type SavedAddress, toAddress } from "./address";
 import { readLogo } from "./logo";
 import { isNetworkId, kindOf } from "./networks";
-import type { MovedNft } from "./nft";
+import { type MovedNft, STANDARDS } from "./nft";
 import { readPicture } from "./picture";
 import type { Signed } from "./source";
 import { createSavedStore } from "./store";
@@ -123,7 +123,7 @@ export function readSent(json: unknown): SentTransfer[] {
 const isMovedNft = ({ tokenId, standard, name, collection, isSpam }: Loose) =>
   typeof tokenId === "string" &&
   /^\d{1,78}$/.test(tokenId) &&
-  (standard === "ERC-721" || standard === "ERC-1155") &&
+  (STANDARDS as readonly unknown[]).includes(standard) &&
   typeof name === "string" &&
   typeof collection === "string" &&
   typeof isSpam === "boolean";

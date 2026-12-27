@@ -1,8 +1,9 @@
 import type { Change, Finding } from "@/wallet/check";
 import { exactAmount, formatAmount } from "@/wallet/amount";
 import { type Address, differences, findKnown, type KnownAddress, shortAddress } from "@/wallet/address";
-import { coinOf, networkById, type NetworkId } from "@/wallet/networks";
+import { coinOf, isSolana, networkById, type NetworkId } from "@/wallet/networks";
 import type { Transfer } from "@/wallet/history";
+import { type NftRef, shortId } from "@/wallet/nft";
 import type { TransferDraft } from "@/wallet/transfer";
 
 /** The name that the app itself gives to the person's own address. */
@@ -39,6 +40,16 @@ export function nameOfMoved({ token, amount, nft }: Pick<TransferDraft, "amount"
   return amount > 1n ? `${count} × ${nft.name}` : nft.name;
 }
 
+/** What tells this NFT from the others of its collection: a number, or on Solana an address. */
+export function nameplateOf({ chainId, contract, tokenId }: NftRef): { name: "Number" | "Address"; short: string; text: string } {
+  return isSolana(chainId)
+    ? { name: "Address", short: shortAddress(contract), text: contract }
+    : { name: "Number", short: shortId(tokenId), text: tokenId };
+}
+
+export const whySpam = (chainId: NetworkId) =>
+  isSolana(chainId) ? "Its name looks like an advert." : "Alchemy lists its maker as spam.";
+
 /** Every finding in plain words: what is going on, and what it means for the person. */
 export function describe(finding: Finding, draft: TransferDraft, recipient: string): { title: string; detail: string } {
   const { nft } = draft;
@@ -64,6 +75,9 @@ export function describe(finding: Finding, draft: TransferDraft, recipient: stri
     case "nobody-there":
       return { title: "Nobody owns this address", detail: `${nft ? "An NFT" : `Any ${symbol}`} sent here is lost for good.` };
     case "token-contract":
+      if (nft && isSolana(chainId)) {
+        return { title: "This is the address of the NFT itself", detail: "It is not a person. What you send here cannot be recovered." };
+      }
       return {
         title: `This is the ${symbol} contract itself`,
         detail: `It belongs to the ${nft ? "collection" : "token"}, not to a person. What you send here usually cannot be recovered.`,
@@ -93,7 +107,7 @@ export function describe(finding: Finding, draft: TransferDraft, recipient: stri
         : {
             title: "This address is a contract",
             detail: nft
-              ? "It says that it accepts NFTs, but not that you can ever get this one out again. Only continue if you know what it is for."
+              ? `${isSolana(chainId) ? "It belongs to a program, and an NFT can get stuck there" : "It says that it accepts NFTs, but not that you can ever get this one out again"}. Only continue if you know what it is for.`
               : `Tokens can get stuck in a contract that was not made for them. Only continue if you know that it accepts ${symbol}.`,
           };
     case "yourself":
@@ -134,6 +148,18 @@ function describeRefusal(
       return { title, detail: `Nobody has used this address yet. ${symbol} only stays there if at least about 0.0009 arrives.` };
     case "leaves-too-little":
       return { title, detail: `Solana wants about 0.0009 ${symbol} to stay in your account. Send a little less.` };
+    case "locked":
+      return { title, detail: "This NFT is locked. Most of the time that is because it is staked or for sale, and some can never move." };
+    case "old-proof":
+      return {
+        title,
+        detail: "The proof that this NFT is yours does not fit any more. Its collection is busy, or it has moved already. Look again in a minute.",
+      };
+    case "too-large":
+      return {
+        title: "This NFT cannot be sent from here",
+        detail: "It needs more room than one transaction on Solana has. The place where you got it may have another way.",
+      };
     case "no-reason":
       return {
         title,

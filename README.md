@@ -70,7 +70,7 @@ A new room needs a name in [`room-ids.ts`](src/components/room-ids.ts), and a li
 
 - Tokens worth less than $0.01 stay out of the list until you switch them on.
 - The book next to **To** has everybody you saved, with the ones you sent to last on top. You can also type a part of the name. It does not need the accents: `duc` finds _Đức_.
-- NFTs that Alchemy lists as spam are kept apart, on the wall and in the history. Doorstep does not show what they say, and does not offer to send them.
+- NFTs that Alchemy lists as spam are kept apart, on the wall and in the history. Doorstep does not show what they say, and does not offer to send them. For Solana there is no such list, so Doorstep [looks at the names](src/server/solana-spam.ts): a web address or a prize makes an NFT an advert. That can be wrong, so those can still be sent.
 - Transfers from an address that imitates somebody you know are kept apart, so that you do not copy it by mistake.
 
 ## What it checks
@@ -82,6 +82,7 @@ A new room needs a name in [`room-ids.ts`](src/components/room-ids.ts), and a li
 | Nobody owns the address, or it is the token's own contract, or a program on Solana | Does not send it |
 | It would leave less SOL in an account than Solana allows | Does not send it, and says why |
 | The address is a contract that does not take NFTs | Does not send the NFT |
+| The NFT is locked on Solana, because it is staked or for sale | Does not send it, and says so |
 | The address only looks like one you know | Shows the difference and offers the right address |
 | The token keeps a part of every transfer | Shows how much arrives, and asks if that is fine |
 | The address is a contract that you have not saved | Asks if it accepts this token |
@@ -93,6 +94,8 @@ The balances before and after come from the network. [`readFacts`](src/wallet/fa
 On Solana, [the same check](src/wallet/solana/facts.ts) uses `simulateTransaction`. Your wallet only signs there. Doorstep then sends the transaction itself, to the network that it was checked on.
 
 NFTs go through the same check. For one of a kind (ERC-721) it asks the contract who owns it before and after, and for the others (ERC-1155) how many each of you has. They are sent with `safeTransferFrom`, which asks a contract first if it takes NFTs.
+
+Solana has four kinds of NFTs, and [each moves in its own way](src/wallet/solana/nft-ways.ts): those that are a token, programmable ones that only Metaplex can move, Core NFTs, and compressed ones, which are a line in a long list and need a proof. The network says which kind it is, and tries the transfer before you sign.
 
 The wallet gets [the same request](src/wallet/transfer.ts) that was checked. Right before that, Doorstep checks once more. If something got worse, your wallet does not open and you see the new result.
 
@@ -108,7 +111,11 @@ The wallet gets [the same request](src/wallet/transfer.ts) that was checked. Rig
 
 **Pictures of NFTs come from Alchemy's copies.** The original can be on any site, and that site would learn who looks at it. So the app only takes [the copies that Alchemy keeps](src/wallet/picture.ts), and your browser gets them from this site. An NFT without one shows its name.
 
+For Solana there are no such copies. [This server](src/server/pictures.ts) gets the original instead, and hands it on without saying who asked. It only does that for addresses that it has sealed itself, on public sites, and only if the answer really is a picture. Many of these are on IPFS and Arweave, which can be slow.
+
 **NFTs are read network by network.** Alchemy has one request for all networks, but it goes through them one after the other, so the first page can be full of NFTs from a single one. Reading them costs 480 units per network, and a free plan gets 500 a second. [The server](src/server/nfts.ts) waits for its turn, so the wall can take a few seconds when you switch rooms quickly.
+
+**On Solana the wall can have gaps, and says so.** Alchemy has a separate service that knows all four kinds. When it does not answer, [the server](src/server/solana-nfts.ts) asks the network itself, which only knows the NFTs that are tokens. The wall then says that Core and compressed ones may be missing.
 
 **A tile is not proof.** There are about four million of them. That makes a good fake much harder to find, not impossible. For this reason the app always compares the full address too.
 
@@ -123,7 +130,7 @@ npm run check       # all of it, plus lint and types
 ```
 
 - The network tests run on [Anvil](https://getfoundry.sh/anvil/overview), a real EVM on your machine, with tokens that misbehave in the ways real tokens do.
-- The browser tests use a wallet that announces itself like any other, signs in, and really sends. One does the same for Solana, with a stand-in for its network. They also cover speeding up, cancelling, switching networks and accounts, a locked wallet, and closing the page halfway.
+- The browser tests use a wallet that announces itself like any other, signs in, and really sends. The same is done for Solana, with SOL and with an NFT, and a stand-in for its network. They also cover speeding up, cancelling, switching networks and accounts, a locked wallet, and closing the page halfway.
 - Reown's servers are replaced in the tests, so connecting a phone through WalletConnect is not covered.
 - Every browser test fails if the page logs an error, contacts a site it should not, or receives the Alchemy key.
 - Install the browser once with `npx playwright install chromium`.
@@ -138,7 +145,7 @@ Set these on the server, next to `ALCHEMY_API_KEY`:
 
 ## Not included
 
-- NFTs on Solana. The tokens and the history there are included.
+- Compressed NFTs whose proof does not fit into one transaction. Doorstep says so before you sign.
 - Names such as `mai.eth`, and swaps
 - Sending several NFTs at once, and the few old collections that have no `safeTransferFrom`, such as CryptoKitties
 - A rate limit for the API routes, which a public site should have

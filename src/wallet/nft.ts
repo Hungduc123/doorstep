@@ -1,14 +1,21 @@
-import { type Address, addressKey, toEvmAddress } from "./address";
-import { isTestNetwork, type NetworkId, readNetworkId } from "./networks";
+import { type Address, addressKey, kindOfAddress, toAddress } from "./address";
+import { isSolana, isTestNetwork, kindOf, type NetworkId, readNetworkId } from "./networks";
 import type { Token } from "./token";
 
 /** What tells one NFT from every other. */
 export type NftRef = {
   chainId: NetworkId;
+  /** On Solana every NFT has an address of its own. */
   contract: Address;
-  /** A whole number of up to 78 digits, as text. */
+  /** A whole number of up to 78 digits, as text. On Solana always ONLY_ONE. */
   tokenId: string;
 };
+
+/** The number of an NFT that needs none. */
+export const ONLY_ONE = "0";
+
+/** The first two are contracts on networks like Ethereum, the others are kinds on Solana. */
+export const STANDARDS = ["ERC-721", "ERC-1155", "NFT", "Programmable NFT", "Core NFT", "Compressed NFT"] as const;
 
 /** Addresses from picture.ts. */
 export type Picture = { small: string; large: string };
@@ -16,14 +23,16 @@ export type Picture = { small: string; large: string };
 export type Nft = NftRef & {
   name: string;
   collection: string;
-  standard: "ERC-721" | "ERC-1155";
+  /** Solana only: the address of the collection, or null if there is none. Elsewhere that is the contract. */
+  group?: Address | null;
+  standard: (typeof STANDARDS)[number];
   /** How many this wallet has, as text. Only ERC-1155 can have more than one. */
   balance: string;
   description: string | null;
   traits: { name: string; value: string }[];
   /** Null when there is none, or none that we can show safely. */
   picture: Picture | null;
-  /** Alchemy keeps a list of contracts that send NFTs to people who never asked for them. */
+  /** Alchemy keeps a list of contracts that send NFTs to people who never asked for them. For Solana it is a guess. */
   isSpam: boolean;
 };
 
@@ -61,18 +70,21 @@ export type NftPage = {
   next: string | null;
   /** Networks that could not be read. */
   unavailable: NetworkId[];
+  /** Networks where Core and compressed NFTs could not be read, but the others could. */
+  partial: NetworkId[];
 };
 
-export const collectionKey = ({ chainId, contract }: Pick<NftRef, "chainId" | "contract">) =>
-  `${chainId}:${addressKey(contract)}`;
+export const collectionKey = ({ chainId, contract, group }: Pick<Nft, "chainId" | "contract" | "group">) =>
+  `${chainId}:${group === null ? "none" : addressKey(group ?? contract)}`;
 
-export const nftKey = (nft: NftRef) => `${collectionKey(nft)}:${nft.tokenId}`;
+export const nftKey = ({ chainId, contract, tokenId }: NftRef) => `${chainId}:${addressKey(contract)}:${tokenId}`;
 
 export function readNftKey(text: string): NftRef | null {
-  const [, chain, contract, tokenId] = /^(\d{1,10}):(0x[0-9a-f]{40}):(\d{1,78})$/i.exec(text) ?? [];
+  const [, chain, contract, tokenId] = /^([a-z0-9-]{1,20}):([a-z0-9]{32,44}):(\d{1,78})$/i.exec(text) ?? [];
   const chainId = readNetworkId(chain ?? "");
-  const address = toEvmAddress(contract);
-  return chainId && address ? { chainId, contract: address, tokenId } : null;
+  const address = toAddress(contract);
+  if (!chainId || !address || kindOfAddress(address) !== kindOf(chainId)) return null;
+  return isSolana(chainId) && tokenId !== ONLY_ONE ? null : { chainId, contract: address, tokenId };
 }
 
 /** Some numbers have 78 digits. Nobody reads those, but both ends help to recognise one. */
@@ -99,15 +111,16 @@ export function arrangeNfts(pages: readonly NftPage[]): ArrangedNfts {
   };
 }
 
-export type Collection = Pick<Nft, "chainId" | "contract" | "collection"> & { key: string; count: number };
+export type Collection = Pick<Nft, "chainId" | "collection"> & { key: string; count: number };
 
 export function collectionsOf(nfts: readonly Nft[]): Collection[] {
   const found = new Map<string, Collection>();
-  for (const { chainId, contract, collection } of nfts) {
-    const key = collectionKey({ chainId, contract });
+  for (const nft of nfts) {
+    const { chainId, collection } = nft;
+    const key = collectionKey(nft);
     const known = found.get(key);
     if (known) known.count++;
-    else found.set(key, { key, chainId, contract, collection, count: 1 });
+    else found.set(key, { key, chainId, collection, count: 1 });
   }
   return [...found.values()].sort((a, b) => a.collection.localeCompare(b.collection));
 }

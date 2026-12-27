@@ -1,18 +1,22 @@
-import type { Nft } from "./nft";
+import type { Address, SolanaAddress } from "./address";
+import type { NetworkId } from "./networks";
+import { type Nft, ONLY_ONE } from "./nft";
 
 /** Made up, like everything else in the example. Their pictures are in src/icons. */
 export const EXAMPLE_COLLECTIONS = {
   lanterns: { chainId: 8453, contract: "0x793D72c6A720F2539e26460642dD7AC93dF2670C" },
   cats: { chainId: 1, contract: "0x850030908efD343fc8c805Bd9fe38dBf53F5D60D" },
+  kites: { chainId: "solana", contract: "6o95ZvowGsV6CX8tByshF7E9nFpwHGaTYiyjFXHwJsAU" },
   coffees: { chainId: 10, contract: "0x5da933F23156BfFA31708C1e7a20dc9599815eB6" },
   prizes: { chainId: 137, contract: "0xfA461988bf7947483409A51131DC36ab4AB041EE" },
-} as const;
+} as const satisfies Record<string, { chainId: NetworkId; contract: string }>;
 
 type Made = Pick<Nft, "tokenId" | "name"> & Partial<Nft>;
 const traits = (all: Record<string, string>) => Object.entries(all).map(([name, value]) => ({ name, value }));
 
 const make = (of: keyof typeof EXAMPLE_COLLECTIONS, collection: string, nft: Made): Nft => ({
-  ...EXAMPLE_COLLECTIONS[of],
+  chainId: EXAMPLE_COLLECTIONS[of].chainId,
+  contract: EXAMPLE_COLLECTIONS[of].contract as Address,
   collection,
   standard: "ERC-721",
   balance: "1",
@@ -50,6 +54,15 @@ const COFFEE = make("coffees", "Phin Club", {
   description: "Good for one iced coffee with condensed milk. Drips slowly.",
   traits: traits({ Beans: "Robusta", Milk: "Condensed" }),
 });
+/** On Solana the address belongs to the NFT itself, and the collection has another one. */
+const KITE = make("kites", "Kites of Huế", {
+  tokenId: ONLY_ONE,
+  group: "2kf9iEFDyg1tPTEZmZgAwRtLbDa2b9PpGVJXkfyUKhTJ" as SolanaAddress,
+  name: "Phoenix Kite",
+  standard: "Core NFT",
+  description: "Bamboo and silk, made to fly over the citadel when the south wind comes.",
+  traits: traits({ Shape: "Phoenix", Tail: "Three ribbons", Wind: "South" }),
+});
 const PRIZE = make("prizes", "$5,000 USDC Reward", {
   tokenId: "88112",
   name: "Claim at usdc-prize.example",
@@ -58,7 +71,7 @@ const PRIZE = make("prizes", "$5,000 USDC Reward", {
   isSpam: true,
 });
 
-export const exampleNfts = { ROUND, STAR, DIAMOND, TALL, GARLIC, GINGER, INK, CALICO, COFFEE, PRIZE };
+export const exampleNfts = { ROUND, STAR, DIAMOND, TALL, GARLIC, GINGER, INK, CALICO, COFFEE, KITE, PRIZE };
 
 /** What the example wallet has, in the order of the wall. */
-export const HELD_NFTS: readonly Nft[] = [ROUND, GINGER, DIAMOND, STAR, INK, TALL, COFFEE, CALICO, PRIZE];
+export const HELD_NFTS: readonly Nft[] = [ROUND, GINGER, DIAMOND, STAR, INK, TALL, COFFEE, CALICO, KITE, PRIZE];

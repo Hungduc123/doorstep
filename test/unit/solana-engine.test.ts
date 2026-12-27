@@ -77,7 +77,7 @@ describe("signing", () => {
   });
 
   it("knows when somebody declines, whatever word the wallet has for it", async () => {
-    const answers = [Object.assign(new Error("Nope"), { code: 4001 }), new Error("User rejected the request."), new Error("Transaction cancelled")];
+    const answers = [Object.assign(new Error("Nope"), { code: 4001 }), new Error("User rejected the request."), new Error("Transaction cancelled"), { code: 5000, message: "User rejected." }];
     for (const answer of answers) {
       signer.signTransaction = () => Promise.reject(answer);
       await expect(engine().sign(draft)).rejects.toBeInstanceOf(UserRejectedRequestError);

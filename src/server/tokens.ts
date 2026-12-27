@@ -5,7 +5,7 @@ import { readLogo, trustWalletLogo } from "@/wallet/logo";
 import { coinOf, isSolana, type NetworkId } from "@/wallet/networks";
 import { cleanLabel, type Token, type TokenList } from "@/wallet/token";
 import { askData, isRefusal, networkFrom, SLUGS } from "./alchemy";
-import { readDevnetTokens } from "./solana";
+import { readDevnetTokens, withoutNfts } from "./solana-tokens";
 
 const MAX_PAGES = 5;
 const MAX_NETWORKS_PER_REQUEST = 5;
@@ -94,7 +94,8 @@ async function readGroup(address: Address, ids: NetworkId[]): Promise<TokenList>
     pageKey = answer.data?.pageKey ?? undefined;
     if (!pageKey) break;
   }
-  return { tokens: [...tokens.values()], unavailable: [...unavailable] };
+  const all = [...tokens.values()];
+  return { tokens: isSolana(ids[0]) ? await withoutNfts(ids[0], all) : all, unavailable: [...unavailable] };
 }
 
 /** Turns one entry into a token, or null if it is empty or cannot be trusted. */

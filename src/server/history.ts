@@ -1,6 +1,6 @@
 import "server-only";
 import { type Hash, isHash, numberToHex } from "viem";
-import { type Accounts, type EvmAddress, type SolanaAddress, toEvmAddress } from "@/wallet/address";
+import { type Accounts, type EvmAddress, isEvm, type SolanaAddress, toEvmAddress } from "@/wallet/address";
 import type { HistoryPage, Transfer } from "@/wallet/history";
 import { readLogo } from "@/wallet/logo";
 import { coinOf, type EvmId, isSolana, type NetworkId, type SolanaId } from "@/wallet/networks";
@@ -9,7 +9,7 @@ import { cleanLabel } from "@/wallet/token";
 import { AlchemyError, askNetwork, whenNotBusy } from "./alchemy";
 import { type Cursor, writeCursor } from "./cursor";
 import { describeNfts, readNumber } from "./nfts";
-import { readSolanaHistory } from "./solana";
+import { readSolanaHistory, readSolanaNftHistory } from "./solana";
 
 /** Per network and direction. */
 const PAGE_SIZE = 40;
@@ -63,8 +63,9 @@ export async function readHistory({ evm, solana }: Accounts, asked: readonly Net
 }
 
 /** How one NFT came to this address, and how it left. */
-export async function readNftHistory({ evm }: Accounts, { chainId, contract, tokenId }: NftRef): Promise<HistoryPage> {
-  if (!evm || isSolana(chainId)) return { transfers: [], completeSince: 0, next: null, unavailable: [] };
+export async function readNftHistory({ evm, solana }: Accounts, { chainId, contract, tokenId }: NftRef): Promise<HistoryPage> {
+  if (isSolana(chainId)) return solana && !isEvm(contract) ? readSolanaNftHistory(chainId, contract, solana) : NOTHING;
+  if (!evm) return NOTHING;
   const answers = await ask<{ transfers: AssetTransfer[] }>(
     chainId,
     "alchemy_getAssetTransfers",
@@ -83,6 +84,7 @@ export async function readNftHistory({ evm }: Accounts, { chainId, contract, tok
   return { transfers: once.sort((a, b) => b.at - a.at), completeSince: 0, next: null, unavailable: [] };
 }
 
+const NOTHING: HistoryPage = { transfers: [], completeSince: 0, next: null, unavailable: [] };
 const NFT_CATEGORIES = ["erc721", "erc1155"];
 const MAX_FROM_ONE_CONTRACT = 1_000;
 

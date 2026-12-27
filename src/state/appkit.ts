@@ -5,7 +5,7 @@ import { WagmiAdapter } from "@reown/appkit-adapter-wagmi";
 import { OptionsController } from "@reown/appkit-controllers";
 import { networkIcons } from "@/icons";
 import { type Address, toAddress } from "@/wallet/address";
-import { evmNetworks, type Kind, type SolanaId } from "@/wallet/networks";
+import { evmNetworks, isTestNetwork, type Kind, networkById, type SolanaId } from "@/wallet/networks";
 import { NotAccepted } from "@/wallet/send";
 import type { SolanaSigner } from "@/wallet/solana/engine";
 import { close, isSignedIn, signInWith } from "./sign-in";
@@ -151,6 +151,14 @@ export const solanaSigner = (): SolanaSigner => ({
     return provider.signTransaction(transaction);
   },
   async switchTo(id) {
+    // A wallet on a phone picks the networks when it connects. For any other one, the request would never reach it.
+    const allowed = appKit?.getProvider<{ chains?: { id: unknown }[] }>("solana")?.chains ?? [];
+    if (allowed.length > 0 && !allowed.some((network) => network.id === SOLANA[id].id)) {
+      const remedy = isTestNetwork(id)
+        ? "Turn on test networks in the wallet and connect it again. Some wallets for phones do not have them."
+        : "Allow it in the wallet and connect again.";
+      throw new NotAccepted(`Your wallet did not allow ${networkById(id).name} for this site. Nothing was sent. ${remedy}`);
+    }
     await appKit?.switchNetwork(SOLANA[id], { throwOnFailure: true });
   },
 });

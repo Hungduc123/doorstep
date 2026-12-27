@@ -3,7 +3,20 @@ import type { TransferDraft } from "./transfer";
 
 /** Why the network would refuse a transfer. */
 export type Refusal = {
-  kind: "balance" | "paused" | "blocked" | "receiver" | "too-little" | "leaves-too-little" | "no-reason" | "other";
+  kind:
+    | "balance"
+    | "paused"
+    | "blocked"
+    | "receiver"
+    | "too-little"
+    | "leaves-too-little"
+    /** An NFT that is for sale, staked, or was never made to move. */
+    | "locked"
+    /** The proof for a compressed NFT is too long, or does not fit any more. */
+    | "too-large"
+    | "old-proof"
+    | "no-reason"
+    | "other";
   /** The contract's own words, when it gave any. */
   words?: string;
 };

@@ -124,7 +124,7 @@ export function HistoryPanel() {
       {spam.length > 0 && (
         <Fold
           title={`${spam.length} ${spam.length === 1 ? "NFT" : "NFTs"} that nobody asked for`}
-          why="Alchemy lists the makers of these as spam. Do not open links that they show."
+          why="Alchemy lists the makers of these as spam, or their names look like it. Do not open links that they show."
         >
           <TransferRows transfers={spam} />
         </Fold>

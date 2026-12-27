@@ -74,6 +74,8 @@ function explain(error: unknown): string {
   if (hasCause(error, ResourceUnavailableRpcError)) {
     return "Your wallet already has a request open. Answer that one first, then try again.";
   }
-  const reason = error instanceof BaseError ? error.shortMessage : error instanceof Error ? error.message : "";
+  // What comes from a wallet on a phone is not always an Error, but it does have a message.
+  const { message } = (error ?? {}) as { message?: unknown };
+  const reason = error instanceof BaseError ? error.shortMessage : typeof message === "string" ? message : "";
   return reason ? `Your wallet reported a problem: ${reason}` : "Your wallet reported a problem and gave no reason.";
 }

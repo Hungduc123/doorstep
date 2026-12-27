@@ -224,10 +224,11 @@ test("shows one network at a time, in every room", async ({ page }) => {
   await expect(page.getByLabel("To", { exact: true })).toHaveValue("");
 
   await goTo(page, "NFTs");
-  await expect(wall(page).getByText("does not show NFTs on Solana yet")).toBeVisible();
+  await expect(wall(page).getByRole("button", { name: "Phoenix Kite from Kites of Huế on Solana" })).toBeVisible();
+  await expect(wall(page).locator("li button:visible")).toHaveCount(1);
   await goTo(page, "History");
   const history = page.getByRole("region", { name: "History" });
-  await expect(history.locator("li button")).toHaveCount(1);
+  await expect(history.locator("li button")).toHaveCount(2);
   await expect(history.getByRole("button", { name: /^From Lan SOL on Solana \+1\.2/ })).toBeVisible();
   await pickNetwork(page, "Polygon");
   expect(await colours()).toBe(onEthereum);
@@ -289,8 +290,8 @@ const wall = (page: Page) => page.getByRole("region", { name: "NFTs" });
 
 test("hangs every NFT on the wall, and shows the picked one next to it", async ({ page }) => {
   await goTo(page, "NFTs");
-  await expect(wall(page).getByText("8 NFTs")).toBeVisible();
-  await expect(wall(page).locator("li button:visible")).toHaveCount(8);
+  await expect(wall(page).getByText("9 NFTs")).toBeVisible();
+  await expect(wall(page).locator("li button:visible")).toHaveCount(9);
   for (const image of await wall(page).locator("li button img:visible").all()) {
     expect(await image.evaluate((element: HTMLImageElement) => element.decode().then(() => element.naturalWidth))).toBeGreaterThan(0);
   }
@@ -345,7 +346,7 @@ test("sends an NFT, which then leaves the wall", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Sending" })).toBeFocused();
   await page.getByRole("button", { name: "Approve", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Delivered" })).toBeVisible();
-  await expect(wall(page).getByText("7 NFTs")).toBeVisible();
+  await expect(wall(page).getByText("8 NFTs")).toBeVisible();
   await expect(wall(page).getByRole("button", { name: /^Diamond Lantern/ })).toHaveCount(0);
 
   await goTo(page, "History");
@@ -397,7 +398,7 @@ test("shows only NFTs in the history, with the arrow keys", async ({ page }) => 
   await page.keyboard.press("ArrowRight");
   await expect(list.getByRole("radio", { name: "NFTs" })).toBeChecked();
   await expect(list.getByRole("button", { name: /^To Mai USDC/ })).toHaveCount(0);
-  await expect(list.locator("li button:visible")).toHaveCount(10);
+  await expect(list.locator("li button:visible")).toHaveCount(11);
   await list.getByRole("button", { name: /^To Dad Garlic Lantern on Base −1/ }).click();
   await expect(sendPanel(page).locator("img").first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Send to Dad" })).toBeVisible();

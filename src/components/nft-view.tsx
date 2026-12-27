@@ -2,8 +2,8 @@ import { useHouse } from "@/state/use-house";
 import { useHydrated } from "@/state/use-hydrated";
 import { useNftHistory } from "@/state/use-reading";
 import { combineHistory } from "@/wallet/history";
-import { explorerPage, networkById } from "@/wallet/networks";
-import { type Nft, nftIn, nftKey, shortId } from "@/wallet/nft";
+import { explorerPage, isSolana, networkById } from "@/wallet/networks";
+import { type Nft, nftIn, nftKey } from "@/wallet/nft";
 import { CopyButton } from "./copy-button";
 import { OutsideIcon } from "./icons";
 import { NetworkLine } from "./network-line";
@@ -12,7 +12,7 @@ import styles from "./nft-view.module.css";
 import { Notice } from "./notice";
 import { Party } from "./party";
 import { SendPanel } from "./send-panel";
-import { formatCount, STATUS } from "./words";
+import { formatCount, nameplateOf, STATUS, whySpam } from "./words";
 
 const day = new Intl.DateTimeFormat("en-GB", { dateStyle: "long" });
 
@@ -28,6 +28,7 @@ function Piece({ nft }: { nft: Nft }) {
   const { open, sending, startSending, goTo } = useHouse();
   const { chainId, contract, tokenId, name, collection, standard, balance, description, traits, isSpam } = nft;
   const network = networkById(chainId);
+  const id = nameplateOf(nft);
   const explorer = explorerPage(chainId, { contract, tokenId });
 
   return (
@@ -47,12 +48,12 @@ function Piece({ nft }: { nft: Nft }) {
             <NetworkLine id={chainId} name={`${standard} on ${network.name}`} />
           </p>
           <p className={styles.number}>
-            Number <code>{shortId(tokenId)}</code>
-            <CopyButton text={tokenId} label="Copy the number" />
+            {id.name} <code>{id.short}</code>
+            <CopyButton text={id.text} label={`Copy the ${id.name.toLowerCase()}`} />
           </p>
           {balance !== "1" && <p>You have {formatCount(balance)} of these.</p>}
           <div className={styles.actions}>
-            {!isSpam && (
+            {canLeave(nft) && (
               <button
                 type="button"
                 className="button"
@@ -84,8 +85,8 @@ function Piece({ nft }: { nft: Nft }) {
         <div className={styles.words}>
           <Notice level="stop" title="Nobody asked for this one">
             <p>
-              Alchemy lists its maker as spam. Prizes like this lead to sites that empty your wallet. Leave it where it is:
-              having it does no harm.
+              {whySpam(chainId)} Prizes like this lead to sites that empty your wallet. Leave it where it is: having it does no
+              harm.
             </p>
           </Notice>
         </div>
@@ -113,6 +114,9 @@ function Piece({ nft }: { nft: Nft }) {
     </section>
   );
 }
+
+/** For Solana the spam is only a guess, and a wrong one must not keep anybody from their own NFT. */
+const canLeave = ({ chainId, isSpam }: Nft) => !isSpam || isSolana(chainId);
 
 function Past({ nft }: { nft: Nft }) {
   const { open, mine, sentHere } = useHouse();

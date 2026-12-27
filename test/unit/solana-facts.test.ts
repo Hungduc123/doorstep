@@ -3,7 +3,8 @@ import { parseTransferSolInstruction, SYSTEM_PROGRAM_ADDRESS } from "@solana-pro
 import { beforeEach, describe, expect, it } from "vitest";
 import type { SolanaAddress } from "@/wallet/address";
 import { judge } from "@/wallet/check";
-import { explainError, planTransfer, TOKEN_2022_PROGRAM_ADDRESS } from "@/wallet/solana/facts";
+import { TOKEN_2022_PROGRAM_ADDRESS } from "@/wallet/solana/accounts";
+import { explainError, planTransfer } from "@/wallet/solana/facts";
 import type { SolanaDraft } from "@/wallet/transfer";
 import { fakeSolana, holding, mint, program, readWire, wallet } from "../support/fake-solana";
 
